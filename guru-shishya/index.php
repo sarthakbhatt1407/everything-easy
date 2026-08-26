@@ -666,14 +666,22 @@ function gsExtractSelectedIds(string $idsValue): array
 
 function gsGetRequestPayload(): array
 {
-    $contentType = isset($_SERVER['CONTENT_TYPE']) ? strtolower((string) $_SERVER['CONTENT_TYPE']) : '';
-    if (strpos($contentType, 'application/json') !== false) {
-        $rawInput = file_get_contents('php://input');
-        $decoded = json_decode($rawInput ?: '', true);
-        return is_array($decoded) ? $decoded : [];
+    if (!empty($_POST)) {
+        return $_POST;
     }
 
-    return $_POST;
+    $rawInput = file_get_contents('php://input');
+    if (!is_string($rawInput) || trim($rawInput) === '') {
+        return [];
+    }
+
+    $decoded = json_decode($rawInput, true);
+    if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+        return $decoded;
+    }
+
+    parse_str($rawInput, $parsedInput);
+    return is_array($parsedInput) ? $parsedInput : [];
 }
 
 function gsValidateAddressPayload(array $payload, array $masterStates): array
