@@ -16,6 +16,34 @@ const GS_TABLE_NAME = 'guru_shishya_addresses';
 const GS_SESSION_FLASH_KEY = 'gs_flash_message';
 
 $gsMasterStates = gsGetIndianStates();
+$gsPendingFormValues = gsGetEmptyAddressRecord();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['gs_form_action'] ?? '') === 'save') {
+    $connection = gsOpenConnection();
+    $validation = gsValidateAddressPayload($_POST, $gsMasterStates);
+    $gsPendingFormValues = $validation['record'];
+
+    if ($connection === null) {
+        gsSetFlash('The address system is temporarily unavailable. Please try again later.', 'danger');
+    } elseif (!gsEnsureAddressTable($connection)) {
+        gsSetFlash('The address system could not be initialized right now.', 'danger');
+        gsCloseConnection($connection);
+    } elseif (count($validation['errors']) > 0) {
+        gsSetFlash($validation['errors'][0], 'danger');
+        gsCloseConnection($connection);
+    } else {
+        $newId = gsInsertAddressRecord($connection, $validation['record']);
+        gsCloseConnection($connection);
+
+        if ($newId > 0) {
+            gsSetFlash('Address saved successfully.', 'success');
+            header('Location: index.php?tab=saved-addresses');
+            exit;
+        }
+
+        gsSetFlash('Unable to save this address right now.', 'danger');
+    }
+}
 
 $action = isset($_GET['action']) ? trim((string) $_GET['action']) : '';
 $view = isset($_GET['view']) ? trim((string) $_GET['view']) : '';
@@ -44,6 +72,7 @@ $bootError = '';
 $appConfig = [
     'states' => $gsMasterStates,
     'bootError' => $bootError,
+    'initialTab' => (isset($_GET['tab']) && $_GET['tab'] === 'saved-addresses') ? 'saved-addresses' : 'add-address',
 ];
 
 function gsHandleAjaxRequest(string $action, array $masterStates): void
@@ -354,38 +383,10 @@ function gsHandleSaveAction(mysqli $connection, array $masterStates): void
         gsJsonResponse(false, $validation['errors'][0], ['errors' => $validation['errors']], 422);
     }
 
-    $record = $validation['record'];
-    $stmt = $connection->prepare(
-        'INSERT INTO ' . GS_TABLE_NAME . ' (
-            full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-
-    if ($stmt === false) {
-        logError('Guru-Shishya save prepare error: ' . $connection->error);
+    $newId = gsInsertAddressRecord($connection, $validation['record']);
+    if ($newId <= 0) {
         gsJsonResponse(false, 'Unable to save this address right now.', null, 500);
     }
-
-    $stmt->bind_param(
-        'ssssssss',
-        $record['full_name'],
-        $record['house_flat_no'],
-        $record['address'],
-        $record['district'],
-        $record['state'],
-        $record['pincode'],
-        $record['mobile_1'],
-        $record['mobile_2']
-    );
-
-    if (!$stmt->execute()) {
-        logError('Guru-Shishya save execute error: ' . $stmt->error);
-        $stmt->close();
-        gsJsonResponse(false, 'Unable to save this address right now.', null, 500);
-    }
-
-    $newId = $stmt->insert_id;
-    $stmt->close();
 
     gsJsonResponse(true, 'Address Saved Successfully ❤️', ['id' => $newId], 201);
 }
@@ -667,6 +668,20 @@ function gsExtractSelectedIds(string $idsValue): array
     return array_values(array_unique($ids));
 }
 
+function gsGetEmptyAddressRecord(): array
+{
+    return [
+        'full_name' => '',
+        'house_flat_no' => '',
+        'address' => '',
+        'district' => '',
+        'state' => '',
+        'pincode' => '',
+        'mobile_1' => '',
+        'mobile_2' => '',
+    ];
+}
+
 function gsGetRequestPayload(): array
 {
     if (!empty($_POST)) {
@@ -685,6 +700,42 @@ function gsGetRequestPayload(): array
 
     parse_str($rawInput, $parsedInput);
     return is_array($parsedInput) ? $parsedInput : [];
+}
+
+function gsInsertAddressRecord(mysqli $connection, array $record): int
+{
+    $stmt = $connection->prepare(
+        'INSERT INTO ' . GS_TABLE_NAME . ' (
+            full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+
+    if ($stmt === false) {
+        logError('Guru-Shishya save prepare error: ' . $connection->error);
+        return 0;
+    }
+
+    $stmt->bind_param(
+        'ssssssss',
+        $record['full_name'],
+        $record['house_flat_no'],
+        $record['address'],
+        $record['district'],
+        $record['state'],
+        $record['pincode'],
+        $record['mobile_1'],
+        $record['mobile_2']
+    );
+
+    if (!$stmt->execute()) {
+        logError('Guru-Shishya save execute error: ' . $stmt->error);
+        $stmt->close();
+        return 0;
+    }
+
+    $newId = (int) $stmt->insert_id;
+    $stmt->close();
+    return $newId;
 }
 
 function gsValidateAddressPayload(array $payload, array $masterStates): array
@@ -963,6 +1014,7 @@ function gsGetIndianStates(): array
         <?php endif; ?>
 
         <div id="gsNotice" class="gs-notice" hidden></div>
+        <form id="gsAddForm" hidden aria-hidden="true"></form>
 
         <nav class="gs-tabbar" aria-label="Address collection sections">
             <button class="gs-tab-button is-active" type="button" data-gs-tab-target="add-address">Add Address</button>
@@ -994,41 +1046,47 @@ function gsGetIndianStates(): array
 
                 <article class="gs-panel-card">
                     <h2 class="gs-section-heading">Address Form</h2>
-                    <form id="gsAddForm" class="gs-address-form" novalidate>
+                    <form id="gsAddAddressForm" class="gs-address-form" method="POST" action="index.php" novalidate>
+                        <input type="hidden" name="gs_form_action" value="save">
                         <div class="gs-form-grid">
                             <div class="gs-field-group gs-field-full">
                                 <label class="gs-field-label" for="gsFullName">Full Name <span>*</span></label>
-                                <input class="gs-field-input" id="gsFullName" name="full_name" type="text" required>
+                                <input class="gs-field-input" id="gsFullName" name="full_name" type="text" value="<?php echo gsEscape((string) $gsPendingFormValues['full_name']); ?>" required>
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsHouseFlatNo">House / Flat No.</label>
-                                <input class="gs-field-input" id="gsHouseFlatNo" name="house_flat_no" type="text">
+                                <input class="gs-field-input" id="gsHouseFlatNo" name="house_flat_no" type="text" value="<?php echo gsEscape((string) $gsPendingFormValues['house_flat_no']); ?>">
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsDistrict">District <span>*</span></label>
-                                <input class="gs-field-input" id="gsDistrict" name="district" type="text" required>
+                                <input class="gs-field-input" id="gsDistrict" name="district" type="text" value="<?php echo gsEscape((string) $gsPendingFormValues['district']); ?>" required>
                             </div>
                             <div class="gs-field-group gs-field-full">
                                 <label class="gs-field-label" for="gsAddress">Complete Address <span>*</span></label>
-                                <textarea class="gs-field-input gs-field-textarea" id="gsAddress" name="address" rows="4" required></textarea>
+                                <textarea class="gs-field-input gs-field-textarea" id="gsAddress" name="address" rows="4" required><?php echo gsEscape((string) $gsPendingFormValues['address']); ?></textarea>
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsState">State <span>*</span></label>
                                 <select class="gs-field-input" id="gsState" name="state" required>
                                     <option value="">Select State</option>
+                                    <?php foreach ($gsMasterStates as $gsStateOption): ?>
+                                        <option value="<?php echo gsEscape($gsStateOption); ?>" <?php echo ((string) $gsPendingFormValues['state'] === $gsStateOption) ? 'selected' : ''; ?>>
+                                            <?php echo gsEscape($gsStateOption); ?>
+                                        </option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsPincode">PIN Code <span>*</span></label>
-                                <input class="gs-field-input" id="gsPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+                                <input class="gs-field-input" id="gsPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" value="<?php echo gsEscape((string) $gsPendingFormValues['pincode']); ?>" required>
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsMobile1">Mobile Number 1</label>
-                                <input class="gs-field-input" id="gsMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                                <input class="gs-field-input" id="gsMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}" value="<?php echo gsEscape((string) $gsPendingFormValues['mobile_1']); ?>">
                             </div>
                             <div class="gs-field-group">
                                 <label class="gs-field-label" for="gsMobile2">Mobile Number 2</label>
-                                <input class="gs-field-input" id="gsMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                                <input class="gs-field-input" id="gsMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}" value="<?php echo gsEscape((string) $gsPendingFormValues['mobile_2']); ?>">
                             </div>
                         </div>
 
