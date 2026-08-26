@@ -10,42 +10,9 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
 const GS_TABLE_NAME = 'guru_shishya_addresses';
-const GS_SESSION_AUTH_KEY = 'gs_authenticated';
 const GS_SESSION_FLASH_KEY = 'gs_flash_message';
-const GS_SESSION_CSRF_KEY = 'gs_csrf_token';
 
 $gsMasterStates = gsGetIndianStates();
-$gsAccessCode = getenv('GURU_SHISHYA_ACCESS_CODE') ?: 'guru-shishya-2026';
-
-if (empty($_SESSION[GS_SESSION_CSRF_KEY])) {
-    $_SESSION[GS_SESSION_CSRF_KEY] = bin2hex(random_bytes(32));
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gs_access_action'])) {
-    $accessAction = trim((string) ($_POST['gs_access_action'] ?? ''));
-
-    if ($accessAction === 'unlock') {
-        $submittedCode = trim((string) ($_POST['access_code'] ?? ''));
-
-        if ($submittedCode !== '' && hash_equals($gsAccessCode, $submittedCode)) {
-            session_regenerate_id(true);
-            $_SESSION[GS_SESSION_AUTH_KEY] = true;
-            gsSetFlash('Secure access granted. You can now manage Raksha Bandhan addresses.', 'success');
-        } else {
-            gsSetFlash('The access code is incorrect. Please try again.', 'danger');
-        }
-
-        header('Location: index.php');
-        exit;
-    }
-
-    if ($accessAction === 'logout') {
-        unset($_SESSION[GS_SESSION_AUTH_KEY]);
-        gsSetFlash('You have been logged out from the address collection page.', 'info');
-        header('Location: index.php');
-        exit;
-    }
-}
 
 $action = isset($_GET['action']) ? trim((string) $_GET['action']) : '';
 $view = isset($_GET['view']) ? trim((string) $_GET['view']) : '';
@@ -61,31 +28,23 @@ if ($view === 'print') {
 $flash = gsPullFlash();
 $bootError = '';
 
-if (gsIsAuthenticated()) {
-    $connection = gsOpenConnection();
-    if ($connection === null) {
-        $bootError = 'The address collection system is temporarily unavailable. Please try again later.';
-    } else {
-        if (!gsEnsureAddressTable($connection)) {
-            $bootError = 'The address collection system could not be initialized right now.';
-        }
-        gsCloseConnection($connection);
+ $connection = gsOpenConnection();
+ if ($connection === null) {
+    $bootError = 'The address collection system is temporarily unavailable. Please try again later.';
+ } else {
+    if (!gsEnsureAddressTable($connection)) {
+        $bootError = 'The address collection system could not be initialized right now.';
     }
+    gsCloseConnection($connection);
 }
 
 $appConfig = [
-    'isAuthenticated' => gsIsAuthenticated(),
-    'csrfToken' => $_SESSION[GS_SESSION_CSRF_KEY],
     'states' => $gsMasterStates,
     'bootError' => $bootError,
 ];
 
 function gsHandleAjaxRequest(string $action, array $masterStates): void
 {
-    if (!gsIsAuthenticated()) {
-        gsJsonResponse(false, 'Authentication required.', null, 401);
-    }
-
     $connection = gsOpenConnection();
     if ($connection === null) {
         gsJsonResponse(false, 'The address system is temporarily unavailable.', null, 500);
@@ -132,11 +91,6 @@ function gsHandleAjaxRequest(string $action, array $masterStates): void
 
 function gsHandlePrintView(): void
 {
-    if (!gsIsAuthenticated()) {
-        header('Location: index.php');
-        exit;
-    }
-
     $connection = gsOpenConnection();
     if ($connection === null) {
         gsRenderPrintError('The print view is temporarily unavailable.');
@@ -258,7 +212,7 @@ function gsHandleListAction(mysqli $connection): void
         $offset = ($page - 1) * $limit;
     }
 
-    $selectSql = 'SELECT id, full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2, special_note, created_at, updated_at
+    $selectSql = 'SELECT id, full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2, created_at, updated_at
         FROM ' . GS_TABLE_NAME . $queryParts['sql'] . ' ORDER BY id DESC LIMIT ? OFFSET ?';
     $listStmt = $connection->prepare($selectSql);
     if ($listStmt === false) {
@@ -391,7 +345,6 @@ function gsHandleGetOneAction(mysqli $connection): void
 function gsHandleSaveAction(mysqli $connection, array $masterStates): void
 {
     $payload = gsGetRequestPayload();
-    gsRequireValidCsrf($payload);
 
     $validation = gsValidateAddressPayload($payload, $masterStates);
     if (count($validation['errors']) > 0) {
@@ -401,8 +354,8 @@ function gsHandleSaveAction(mysqli $connection, array $masterStates): void
     $record = $validation['record'];
     $stmt = $connection->prepare(
         'INSERT INTO ' . GS_TABLE_NAME . ' (
-            full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2, special_note
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            full_name, house_flat_no, address, district, state, pincode, mobile_1, mobile_2
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
 
     if ($stmt === false) {
@@ -411,7 +364,7 @@ function gsHandleSaveAction(mysqli $connection, array $masterStates): void
     }
 
     $stmt->bind_param(
-        'sssssssss',
+        'ssssssss',
         $record['full_name'],
         $record['house_flat_no'],
         $record['address'],
@@ -419,8 +372,7 @@ function gsHandleSaveAction(mysqli $connection, array $masterStates): void
         $record['state'],
         $record['pincode'],
         $record['mobile_1'],
-        $record['mobile_2'],
-        $record['special_note']
+        $record['mobile_2']
     );
 
     if (!$stmt->execute()) {
@@ -438,7 +390,6 @@ function gsHandleSaveAction(mysqli $connection, array $masterStates): void
 function gsHandleUpdateAction(mysqli $connection, array $masterStates): void
 {
     $payload = gsGetRequestPayload();
-    gsRequireValidCsrf($payload);
 
     $id = intval($payload['id'] ?? 0);
     if ($id <= 0) {
@@ -481,7 +432,6 @@ function gsHandleUpdateAction(mysqli $connection, array $masterStates): void
             pincode = ?,
             mobile_1 = ?,
             mobile_2 = ?,
-            special_note = ?,
             updated_at = CURRENT_TIMESTAMP
          WHERE id = ?'
     );
@@ -492,7 +442,7 @@ function gsHandleUpdateAction(mysqli $connection, array $masterStates): void
     }
 
     $stmt->bind_param(
-        'sssssssssi',
+        'ssssssssi',
         $record['full_name'],
         $record['house_flat_no'],
         $record['address'],
@@ -501,7 +451,6 @@ function gsHandleUpdateAction(mysqli $connection, array $masterStates): void
         $record['pincode'],
         $record['mobile_1'],
         $record['mobile_2'],
-        $record['special_note'],
         $id
     );
 
@@ -519,7 +468,6 @@ function gsHandleUpdateAction(mysqli $connection, array $masterStates): void
 function gsHandleDeleteAction(mysqli $connection): void
 {
     $payload = gsGetRequestPayload();
-    gsRequireValidCsrf($payload);
 
     $id = intval($payload['id'] ?? 0);
     if ($id <= 0) {
@@ -692,11 +640,6 @@ function gsBuildPrintLines(array $address): array
         $lines[] = ['text' => 'Mobile: ' . implode(', ', $mobiles), 'class' => 'gs-print-mobile'];
     }
 
-    $specialNote = trim((string) ($address['special_note'] ?? ''));
-    if ($specialNote !== '') {
-        $lines[] = ['text' => 'Note: ' . $specialNote, 'class' => 'gs-print-note'];
-    }
-
     return $lines;
 }
 
@@ -733,16 +676,6 @@ function gsGetRequestPayload(): array
     return $_POST;
 }
 
-function gsRequireValidCsrf(array $payload): void
-{
-    $submittedToken = isset($payload['csrf_token']) ? (string) $payload['csrf_token'] : '';
-    $sessionToken = isset($_SESSION[GS_SESSION_CSRF_KEY]) ? (string) $_SESSION[GS_SESSION_CSRF_KEY] : '';
-
-    if ($submittedToken === '' || $sessionToken === '' || !hash_equals($sessionToken, $submittedToken)) {
-        gsJsonResponse(false, 'Your session token is invalid. Please refresh the page and try again.', null, 419);
-    }
-}
-
 function gsValidateAddressPayload(array $payload, array $masterStates): array
 {
     $record = [
@@ -754,7 +687,6 @@ function gsValidateAddressPayload(array $payload, array $masterStates): array
         'pincode' => preg_replace('/\D+/', '', (string) ($payload['pincode'] ?? '')),
         'mobile_1' => preg_replace('/\D+/', '', (string) ($payload['mobile_1'] ?? '')),
         'mobile_2' => preg_replace('/\D+/', '', (string) ($payload['mobile_2'] ?? '')),
-        'special_note' => gsSanitizeMultiline((string) ($payload['special_note'] ?? ''), 500),
     ];
 
     $errors = [];
@@ -857,7 +789,6 @@ function gsEnsureAddressTable(mysqli $connection): bool
         pincode CHAR(6) NOT NULL,
         mobile_1 VARCHAR(15) DEFAULT NULL,
         mobile_2 VARCHAR(15) DEFAULT NULL,
-        special_note TEXT DEFAULT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -901,7 +832,7 @@ function gsEscape(string $value): string
 
 function gsIsAuthenticated(): bool
 {
-    return !empty($_SESSION[GS_SESSION_AUTH_KEY]);
+    return true;
 }
 
 function gsSetFlash(string $message, string $type): void
@@ -999,320 +930,267 @@ function gsGetIndianStates(): array
     <title>Guru–Shishya Raksha Bandhan Address Collection</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="<?php echo gsIsAuthenticated() ? 'gs-app-page' : 'gs-lock-page'; ?>">
-    <?php if (!gsIsAuthenticated()): ?>
-        <main class="gs-lock-shell">
-            <section class="gs-lock-card">
-                <div class="gs-lock-emblem">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+<body class="gs-app-page">
+    <div class="gs-page-shell">
+        <header class="gs-hero">
+            <div class="gs-hero-copy">
+                <p class="gs-hero-eyebrow">Guru–Shishya Parivaar</p>
+                <h1 class="gs-hero-title">Raksha Bandhan 2026 Address Collection</h1>
+                <p class="gs-hero-message">Direct address entry page with simple save, edit, search, filter, and print.</p>
+                <div class="gs-hero-tags">
+                    <span class="gs-hero-tag">Direct Entry</span>
+                    <span class="gs-hero-tag">No Token Prompt</span>
+                    <span class="gs-hero-tag">Simple Print</span>
                 </div>
-                <p class="gs-lock-eyebrow">Protected Internal Page</p>
-                <h1 class="gs-lock-title">Guru–Shishya Parivaar</h1>
-                <h2 class="gs-lock-subtitle">Raksha Bandhan 2026 Address Collection</h2>
-                <p class="gs-lock-copy">A small gift, wrapped with love, blessings and the beautiful bond of Guru–Shishya.</p>
+            </div>
+        </header>
 
-                <?php if (!empty($flash)): ?>
-                    <div class="gs-inline-alert gs-inline-alert-<?php echo gsEscape((string) ($flash['type'] ?? 'info')); ?>">
-                        <?php echo gsEscape((string) ($flash['message'] ?? '')); ?>
-                    </div>
-                <?php endif; ?>
+        <?php if (!empty($flash)): ?>
+            <div class="gs-inline-alert gs-inline-alert-<?php echo gsEscape((string) ($flash['type'] ?? 'info')); ?>">
+                <?php echo gsEscape((string) ($flash['message'] ?? '')); ?>
+            </div>
+        <?php endif; ?>
 
-                <form method="POST" class="gs-lock-form">
-                    <input type="hidden" name="gs_access_action" value="unlock">
-                    <label class="gs-field-label" for="gsAccessCode">Access Code</label>
-                    <input
-                        id="gsAccessCode"
-                        class="gs-field-input"
-                        type="password"
-                        name="access_code"
-                        placeholder="Enter the secure code"
-                        autocomplete="current-password"
-                        required
-                    >
-                    <button class="gs-btn gs-btn-primary gs-btn-full" type="submit">Unlock Address Collection</button>
-                </form>
+        <div id="gsNotice" class="gs-notice" hidden></div>
 
-                <p class="gs-lock-footnote">
-                    This page is private, `noindex`, and intentionally kept outside the public EverythingEasy navigation.
-                </p>
-            </section>
-        </main>
-    <?php else: ?>
-        <div class="gs-page-shell">
-            <header class="gs-hero">
-                <div class="gs-hero-copy">
-                    <p class="gs-hero-eyebrow">Guru–Shishya Parivaar</p>
-                    <h1 class="gs-hero-title">Raksha Bandhan 2026 Address Collection</h1>
-                    <p class="gs-hero-message">A small gift, wrapped with love, blessings and the beautiful bond of Guru–Shishya.</p>
-                    <div class="gs-hero-tags">
-                        <span class="gs-hero-tag">Single-page system</span>
-                        <span class="gs-hero-tag">Secure internal use</span>
-                        <span class="gs-hero-tag">A4 print ready</span>
-                    </div>
-                </div>
-                <form method="POST" class="gs-logout-form">
-                    <input type="hidden" name="gs_access_action" value="logout">
-                    <button class="gs-btn gs-btn-outline" type="submit">Logout</button>
-                </form>
-            </header>
+        <nav class="gs-tabbar" aria-label="Address collection sections">
+            <button class="gs-tab-button is-active" type="button" data-gs-tab-target="add-address">Add Address</button>
+            <button class="gs-tab-button" type="button" data-gs-tab-target="saved-addresses">
+                Saved Addresses
+                <span class="gs-tab-count" id="gsTabCount">0</span>
+            </button>
+        </nav>
 
-            <?php if (!empty($flash)): ?>
-                <div class="gs-inline-alert gs-inline-alert-<?php echo gsEscape((string) ($flash['type'] ?? 'info')); ?>">
-                    <?php echo gsEscape((string) ($flash['message'] ?? '')); ?>
-                </div>
-            <?php endif; ?>
-
-            <div id="gsNotice" class="gs-notice" hidden></div>
-
-            <nav class="gs-tabbar" aria-label="Address collection sections">
-                <button class="gs-tab-button is-active" type="button" data-gs-tab-target="add-address">Add Address</button>
-                <button class="gs-tab-button" type="button" data-gs-tab-target="saved-addresses">
-                    Saved Addresses
-                    <span class="gs-tab-count" id="gsTabCount">0</span>
-                </button>
-            </nav>
-
-            <section class="gs-tab-panel is-active" id="gsTabAddAddress" data-gs-tab-panel="add-address">
-                <div class="gs-panel-grid">
-                    <article class="gs-panel-card gs-panel-intro">
-                        <div class="gs-panel-intro-badge">Seva Collection</div>
-                        <h2 class="gs-panel-title">Add a new parcel address</h2>
-                        <p class="gs-panel-copy">
-                            Enter one address at a time, save it instantly, and keep collecting smoothly on mobile or desktop.
-                        </p>
-                        <div class="gs-stats-row">
-                            <div class="gs-stat-card">
-                                <span class="gs-stat-label">Total Addresses</span>
-                                <strong class="gs-stat-value" id="gsTotalCollected">0</strong>
-                            </div>
-                            <div class="gs-stat-card">
-                                <span class="gs-stat-label">Selected for Print</span>
-                                <strong class="gs-stat-value" id="gsSelectedCount">0</strong>
-                            </div>
+        <section class="gs-tab-panel is-active" id="gsTabAddAddress" data-gs-tab-panel="add-address">
+            <div class="gs-panel-grid">
+                <article class="gs-panel-card gs-panel-intro">
+                    <div class="gs-panel-intro-badge">Address Entry</div>
+                    <h2 class="gs-panel-title">Add a new address</h2>
+                    <p class="gs-panel-copy">
+                        Enter one address at a time and save it directly.
+                    </p>
+                    <div class="gs-stats-row">
+                        <div class="gs-stat-card">
+                            <span class="gs-stat-label">Total Addresses</span>
+                            <strong class="gs-stat-value" id="gsTotalCollected">0</strong>
                         </div>
-                    </article>
-
-                    <article class="gs-panel-card">
-                        <h2 class="gs-section-heading">Address Form</h2>
-                        <form id="gsAddForm" class="gs-address-form" novalidate>
-                            <div class="gs-form-grid">
-                                <div class="gs-field-group gs-field-full">
-                                    <label class="gs-field-label" for="gsFullName">Full Name <span>*</span></label>
-                                    <input class="gs-field-input" id="gsFullName" name="full_name" type="text" required>
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsHouseFlatNo">House / Flat No.</label>
-                                    <input class="gs-field-input" id="gsHouseFlatNo" name="house_flat_no" type="text">
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsDistrict">District <span>*</span></label>
-                                    <input class="gs-field-input" id="gsDistrict" name="district" type="text" required>
-                                </div>
-                                <div class="gs-field-group gs-field-full">
-                                    <label class="gs-field-label" for="gsAddress">Complete Address <span>*</span></label>
-                                    <textarea class="gs-field-input gs-field-textarea" id="gsAddress" name="address" rows="4" required></textarea>
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsState">State <span>*</span></label>
-                                    <select class="gs-field-input" id="gsState" name="state" required>
-                                        <option value="">Select State</option>
-                                    </select>
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsPincode">PIN Code <span>*</span></label>
-                                    <input class="gs-field-input" id="gsPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsMobile1">Mobile Number 1</label>
-                                    <input class="gs-field-input" id="gsMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
-                                </div>
-                                <div class="gs-field-group">
-                                    <label class="gs-field-label" for="gsMobile2">Mobile Number 2</label>
-                                    <input class="gs-field-input" id="gsMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
-                                </div>
-                                <div class="gs-field-group gs-field-full">
-                                    <label class="gs-field-label" for="gsSpecialNote">Special Note</label>
-                                    <textarea class="gs-field-input gs-field-textarea" id="gsSpecialNote" name="special_note" rows="3"></textarea>
-                                </div>
-                            </div>
-
-                            <div class="gs-form-actions">
-                                <button class="gs-btn gs-btn-primary" type="submit" id="gsSaveButton">
-                                    Save Address ❤️
-                                </button>
-                            </div>
-                        </form>
-                    </article>
-                </div>
-            </section>
-
-            <section class="gs-tab-panel" id="gsTabSavedAddresses" data-gs-tab-panel="saved-addresses">
-                <article class="gs-panel-card">
-                    <div class="gs-manage-header">
-                        <div>
-                            <p class="gs-manage-eyebrow">Saved Addresses</p>
-                            <h2 class="gs-section-heading">Address Management</h2>
-                            <p class="gs-manage-summary" id="gsManageSummary">0 Addresses Collected</p>
+                        <div class="gs-stat-card">
+                            <span class="gs-stat-label">Selected for Print</span>
+                            <strong class="gs-stat-value" id="gsSelectedCount">0</strong>
                         </div>
-                        <div class="gs-manage-actions">
-                            <button class="gs-btn gs-btn-outline" type="button" id="gsRefreshButton">Refresh</button>
-                            <button class="gs-btn gs-btn-outline" type="button" id="gsPrintAllButton">Print All</button>
-                            <button class="gs-btn gs-btn-primary" type="button" id="gsPrintSelectedButton" disabled>Print Selected</button>
-                        </div>
-                    </div>
-
-                    <div class="gs-filter-bar">
-                        <div class="gs-filter-field">
-                            <label class="gs-field-label" for="gsSearchInput">Search</label>
-                            <input class="gs-field-input" id="gsSearchInput" type="search" placeholder="Search name, address, PIN or mobile">
-                        </div>
-                        <div class="gs-filter-field">
-                            <label class="gs-field-label" for="gsFilterState">State</label>
-                            <select class="gs-field-input" id="gsFilterState">
-                                <option value="">All States</option>
-                            </select>
-                        </div>
-                        <div class="gs-filter-field">
-                            <label class="gs-field-label" for="gsFilterDistrict">District</label>
-                            <select class="gs-field-input" id="gsFilterDistrict" disabled>
-                                <option value="">All Districts</option>
-                            </select>
-                        </div>
-                        <div class="gs-filter-field">
-                            <label class="gs-field-label" for="gsPageSize">Per Page</label>
-                            <select class="gs-field-input" id="gsPageSize">
-                                <option value="10" selected>10</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="gs-selection-bar">
-                        <span id="gsSelectionSummary">No addresses selected</span>
-                        <button class="gs-selection-clear" type="button" id="gsClearSelectionButton">Clear Selection</button>
-                    </div>
-
-                    <div class="gs-table-wrap">
-                        <table class="gs-address-table">
-                            <thead>
-                                <tr>
-                                    <th>
-                                        <label class="gs-checkbox-wrap gs-checkbox-head">
-                                            <input type="checkbox" id="gsSelectAllVisible">
-                                            <span>Select</span>
-                                        </label>
-                                    </th>
-                                    <th>Name</th>
-                                    <th>Address</th>
-                                    <th>District</th>
-                                    <th>State</th>
-                                    <th>PIN</th>
-                                    <th>Mobile</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="gsTableBody">
-                                <tr>
-                                    <td colspan="8" class="gs-table-empty">Loading saved addresses...</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div class="gs-table-footer">
-                        <div class="gs-table-meta" id="gsTableMeta">Loading saved addresses...</div>
-                        <div class="gs-pagination" id="gsPagination"></div>
                     </div>
                 </article>
-            </section>
-        </div>
 
-        <div class="gs-modal" id="gsEditModal" hidden>
-            <div class="gs-modal-backdrop" data-gs-close-edit-modal></div>
-            <div class="gs-modal-dialog">
-                <div class="gs-modal-header">
-                    <div>
-                        <p class="gs-modal-eyebrow">Edit Address</p>
-                        <h2 class="gs-modal-title">Update saved details</h2>
-                    </div>
-                    <button class="gs-modal-close" type="button" data-gs-close-edit-modal aria-label="Close edit modal">×</button>
-                </div>
+                <article class="gs-panel-card">
+                    <h2 class="gs-section-heading">Address Form</h2>
+                    <form id="gsAddForm" class="gs-address-form" novalidate>
+                        <div class="gs-form-grid">
+                            <div class="gs-field-group gs-field-full">
+                                <label class="gs-field-label" for="gsFullName">Full Name <span>*</span></label>
+                                <input class="gs-field-input" id="gsFullName" name="full_name" type="text" required>
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsHouseFlatNo">House / Flat No.</label>
+                                <input class="gs-field-input" id="gsHouseFlatNo" name="house_flat_no" type="text">
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsDistrict">District <span>*</span></label>
+                                <input class="gs-field-input" id="gsDistrict" name="district" type="text" required>
+                            </div>
+                            <div class="gs-field-group gs-field-full">
+                                <label class="gs-field-label" for="gsAddress">Complete Address <span>*</span></label>
+                                <textarea class="gs-field-input gs-field-textarea" id="gsAddress" name="address" rows="4" required></textarea>
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsState">State <span>*</span></label>
+                                <select class="gs-field-input" id="gsState" name="state" required>
+                                    <option value="">Select State</option>
+                                </select>
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsPincode">PIN Code <span>*</span></label>
+                                <input class="gs-field-input" id="gsPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsMobile1">Mobile Number 1</label>
+                                <input class="gs-field-input" id="gsMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                            </div>
+                            <div class="gs-field-group">
+                                <label class="gs-field-label" for="gsMobile2">Mobile Number 2</label>
+                                <input class="gs-field-input" id="gsMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                            </div>
+                        </div>
 
-                <form id="gsEditForm" class="gs-address-form gs-edit-form" novalidate>
-                    <input type="hidden" id="gsEditId" name="id">
-                    <div class="gs-form-grid">
-                        <div class="gs-field-group gs-field-full">
-                            <label class="gs-field-label" for="gsEditFullName">Full Name <span>*</span></label>
-                            <input class="gs-field-input" id="gsEditFullName" name="full_name" type="text" required>
+                        <div class="gs-form-actions">
+                            <button class="gs-btn gs-btn-primary" type="submit" id="gsSaveButton">
+                                Save Address
+                            </button>
                         </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditHouseFlatNo">House / Flat No.</label>
-                            <input class="gs-field-input" id="gsEditHouseFlatNo" name="house_flat_no" type="text">
-                        </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditDistrict">District <span>*</span></label>
-                            <input class="gs-field-input" id="gsEditDistrict" name="district" type="text" required>
-                        </div>
-                        <div class="gs-field-group gs-field-full">
-                            <label class="gs-field-label" for="gsEditAddress">Complete Address <span>*</span></label>
-                            <textarea class="gs-field-input gs-field-textarea" id="gsEditAddress" name="address" rows="4" required></textarea>
-                        </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditState">State <span>*</span></label>
-                            <select class="gs-field-input" id="gsEditState" name="state" required>
-                                <option value="">Select State</option>
-                            </select>
-                        </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditPincode">PIN Code <span>*</span></label>
-                            <input class="gs-field-input" id="gsEditPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
-                        </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditMobile1">Mobile Number 1</label>
-                            <input class="gs-field-input" id="gsEditMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
-                        </div>
-                        <div class="gs-field-group">
-                            <label class="gs-field-label" for="gsEditMobile2">Mobile Number 2</label>
-                            <input class="gs-field-input" id="gsEditMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
-                        </div>
-                        <div class="gs-field-group gs-field-full">
-                            <label class="gs-field-label" for="gsEditSpecialNote">Special Note</label>
-                            <textarea class="gs-field-input gs-field-textarea" id="gsEditSpecialNote" name="special_note" rows="3"></textarea>
-                        </div>
-                    </div>
-
-                    <div class="gs-form-actions">
-                        <button class="gs-btn gs-btn-outline" type="button" data-gs-close-edit-modal>Cancel</button>
-                        <button class="gs-btn gs-btn-primary" type="submit" id="gsUpdateButton">Save Changes</button>
-                    </div>
-                </form>
+                    </form>
+                </article>
             </div>
-        </div>
+        </section>
 
-        <div class="gs-modal" id="gsDeleteModal" hidden>
-            <div class="gs-modal-backdrop" data-gs-close-delete-modal></div>
-            <div class="gs-modal-dialog gs-modal-dialog-sm">
-                <div class="gs-modal-header">
+        <section class="gs-tab-panel" id="gsTabSavedAddresses" data-gs-tab-panel="saved-addresses">
+            <article class="gs-panel-card">
+                <div class="gs-manage-header">
                     <div>
-                        <p class="gs-modal-eyebrow">Delete Address</p>
-                        <h2 class="gs-modal-title">Delete this address?</h2>
+                        <p class="gs-manage-eyebrow">Saved Addresses</p>
+                        <h2 class="gs-section-heading">Address Management</h2>
+                        <p class="gs-manage-summary" id="gsManageSummary">0 Addresses Collected</p>
                     </div>
-                    <button class="gs-modal-close" type="button" data-gs-close-delete-modal aria-label="Close delete modal">×</button>
+                    <div class="gs-manage-actions">
+                        <button class="gs-btn gs-btn-outline" type="button" id="gsRefreshButton">Refresh</button>
+                        <button class="gs-btn gs-btn-outline" type="button" id="gsPrintAllButton">Print All</button>
+                        <button class="gs-btn gs-btn-primary" type="button" id="gsPrintSelectedButton" disabled>Print Selected</button>
+                    </div>
                 </div>
-                <div class="gs-delete-copy">
-                    <p>This address will be permanently removed.</p>
-                    <p class="gs-delete-target" id="gsDeleteTarget">Selected address</p>
+
+                <div class="gs-filter-bar">
+                    <div class="gs-filter-field">
+                        <label class="gs-field-label" for="gsSearchInput">Search</label>
+                        <input class="gs-field-input" id="gsSearchInput" type="search" placeholder="Search name, address, PIN or mobile">
+                    </div>
+                    <div class="gs-filter-field">
+                        <label class="gs-field-label" for="gsFilterState">State</label>
+                        <select class="gs-field-input" id="gsFilterState">
+                            <option value="">All States</option>
+                        </select>
+                    </div>
+                    <div class="gs-filter-field">
+                        <label class="gs-field-label" for="gsFilterDistrict">District</label>
+                        <select class="gs-field-input" id="gsFilterDistrict" disabled>
+                            <option value="">All Districts</option>
+                        </select>
+                    </div>
+                    <div class="gs-filter-field">
+                        <label class="gs-field-label" for="gsPageSize">Per Page</label>
+                        <select class="gs-field-input" id="gsPageSize">
+                            <option value="10" selected>10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
                 </div>
+
+                <div class="gs-selection-bar">
+                    <span id="gsSelectionSummary">No addresses selected</span>
+                    <button class="gs-selection-clear" type="button" id="gsClearSelectionButton">Clear Selection</button>
+                </div>
+
+                <div class="gs-table-wrap">
+                    <table class="gs-address-table">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <label class="gs-checkbox-wrap gs-checkbox-head">
+                                        <input type="checkbox" id="gsSelectAllVisible">
+                                        <span>Select</span>
+                                    </label>
+                                </th>
+                                <th>Name</th>
+                                <th>Address</th>
+                                <th>District</th>
+                                <th>State</th>
+                                <th>PIN</th>
+                                <th>Mobile</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gsTableBody">
+                            <tr>
+                                <td colspan="8" class="gs-table-empty">Loading saved addresses...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="gs-table-footer">
+                    <div class="gs-table-meta" id="gsTableMeta">Loading saved addresses...</div>
+                    <div class="gs-pagination" id="gsPagination"></div>
+                </div>
+            </article>
+        </section>
+    </div>
+
+    <div class="gs-modal" id="gsEditModal" hidden>
+        <div class="gs-modal-backdrop" data-gs-close-edit-modal></div>
+        <div class="gs-modal-dialog">
+            <div class="gs-modal-header">
+                <div>
+                    <p class="gs-modal-eyebrow">Edit Address</p>
+                    <h2 class="gs-modal-title">Update saved details</h2>
+                </div>
+                <button class="gs-modal-close" type="button" data-gs-close-edit-modal aria-label="Close edit modal">×</button>
+            </div>
+
+            <form id="gsEditForm" class="gs-address-form gs-edit-form" novalidate>
+                <input type="hidden" id="gsEditId" name="id">
+                <div class="gs-form-grid">
+                    <div class="gs-field-group gs-field-full">
+                        <label class="gs-field-label" for="gsEditFullName">Full Name <span>*</span></label>
+                        <input class="gs-field-input" id="gsEditFullName" name="full_name" type="text" required>
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditHouseFlatNo">House / Flat No.</label>
+                        <input class="gs-field-input" id="gsEditHouseFlatNo" name="house_flat_no" type="text">
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditDistrict">District <span>*</span></label>
+                        <input class="gs-field-input" id="gsEditDistrict" name="district" type="text" required>
+                    </div>
+                    <div class="gs-field-group gs-field-full">
+                        <label class="gs-field-label" for="gsEditAddress">Complete Address <span>*</span></label>
+                        <textarea class="gs-field-input gs-field-textarea" id="gsEditAddress" name="address" rows="4" required></textarea>
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditState">State <span>*</span></label>
+                        <select class="gs-field-input" id="gsEditState" name="state" required>
+                            <option value="">Select State</option>
+                        </select>
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditPincode">PIN Code <span>*</span></label>
+                        <input class="gs-field-input" id="gsEditPincode" name="pincode" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" required>
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditMobile1">Mobile Number 1</label>
+                        <input class="gs-field-input" id="gsEditMobile1" name="mobile_1" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                    </div>
+                    <div class="gs-field-group">
+                        <label class="gs-field-label" for="gsEditMobile2">Mobile Number 2</label>
+                        <input class="gs-field-input" id="gsEditMobile2" name="mobile_2" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}">
+                    </div>
+                </div>
+
                 <div class="gs-form-actions">
-                    <button class="gs-btn gs-btn-outline" type="button" data-gs-close-delete-modal>Cancel</button>
-                    <button class="gs-btn gs-btn-danger" type="button" id="gsConfirmDeleteButton">Delete</button>
+                    <button class="gs-btn gs-btn-outline" type="button" data-gs-close-edit-modal>Cancel</button>
+                    <button class="gs-btn gs-btn-primary" type="submit" id="gsUpdateButton">Save Changes</button>
                 </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="gs-modal" id="gsDeleteModal" hidden>
+        <div class="gs-modal-backdrop" data-gs-close-delete-modal></div>
+        <div class="gs-modal-dialog gs-modal-dialog-sm">
+            <div class="gs-modal-header">
+                <div>
+                    <p class="gs-modal-eyebrow">Delete Address</p>
+                    <h2 class="gs-modal-title">Delete this address?</h2>
+                </div>
+                <button class="gs-modal-close" type="button" data-gs-close-delete-modal aria-label="Close delete modal">×</button>
+            </div>
+            <div class="gs-delete-copy">
+                <p>This address will be permanently removed.</p>
+                <p class="gs-delete-target" id="gsDeleteTarget">Selected address</p>
+            </div>
+            <div class="gs-form-actions">
+                <button class="gs-btn gs-btn-outline" type="button" data-gs-close-delete-modal>Cancel</button>
+                <button class="gs-btn gs-btn-danger" type="button" id="gsConfirmDeleteButton">Delete</button>
             </div>
         </div>
-    <?php endif; ?>
+    </div>
 
     <script>
         window.GS_APP_CONFIG = <?php echo json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;

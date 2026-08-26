@@ -784,7 +784,8 @@ a {
 }
 
 .gs-print-page {
-    background: #f8f1e9;
+    color: #000;
+    background: #fff;
 }
 
 .gs-print-page::before,
@@ -800,6 +801,7 @@ a {
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
+    color: #000;
 }
 
 .gs-print-toolbar-title {
@@ -818,14 +820,13 @@ a {
     font-family: var(--gs-font-display);
     font-size: 2rem;
     font-weight: 700;
-    color: var(--gs-primary-strong);
+    color: #000;
 }
 
 .gs-print-empty {
     padding: 30px;
-    border-radius: 26px;
     background: #fff;
-    border: 1px solid rgba(145, 87, 44, 0.14);
+    border: 1px solid #000;
     text-align: center;
 }
 
@@ -842,32 +843,23 @@ a {
 
 .gs-print-card {
     min-height: 45mm;
-    padding: 10mm 8mm 8mm;
-    border-radius: 10mm;
-    border: 1px solid rgba(145, 87, 44, 0.22);
-    background: #fffdfa;
+    padding: 9mm 8mm;
+    border-radius: 0;
+    border: 1px solid #000;
+    background: #fff;
     position: relative;
     overflow: hidden;
-}
-
-.gs-print-card::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-        radial-gradient(circle at top right, rgba(216, 155, 29, 0.1), transparent 30%),
-        radial-gradient(circle at bottom left, rgba(191, 74, 29, 0.08), transparent 34%);
-    pointer-events: none;
+    box-shadow: none;
 }
 
 .gs-print-card-header {
     position: relative;
     z-index: 1;
     display: inline-flex;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(216, 155, 29, 0.12);
-    color: var(--gs-primary-strong);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #000;
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.16em;
@@ -882,12 +874,12 @@ a {
 .gs-print-line {
     margin: 4px 0;
     line-height: 1.45;
-    color: #3c2d1a;
+    color: #000;
 }
 
 .gs-print-name {
-    font-family: var(--gs-font-display);
-    font-size: 1.2rem;
+    font-family: var(--gs-font-body);
+    font-size: 1.12rem;
     font-weight: 700;
 }
 
@@ -899,10 +891,10 @@ a {
 
 .gs-print-cutline {
     position: absolute;
-    left: 10mm;
-    right: 10mm;
-    bottom: 5mm;
-    border-bottom: 1px dashed rgba(145, 87, 44, 0.3);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-bottom: 0;
 }
 
 @keyframes gsFadeIn {
@@ -978,11 +970,12 @@ a {
 @media print {
     @page {
         size: A4 portrait;
-        margin: 10mm;
+        margin: 12mm;
     }
 
     body {
         background: #fff;
+        color: #000;
     }
 
     .gs-print-toolbar {
@@ -996,17 +989,20 @@ a {
     }
 
     .gs-print-heading {
-        margin-bottom: 6mm;
-        font-size: 18pt;
+        margin-bottom: 5mm;
+        font-size: 16pt;
+        color: #000;
     }
 
     .gs-print-grid {
-        gap: 6mm;
+        gap: 4mm;
     }
 
     .gs-print-card {
         break-inside: avoid;
         min-height: 43mm;
         box-shadow: none;
+        border: 1px solid #000;
+        background: #fff;
     }
 }

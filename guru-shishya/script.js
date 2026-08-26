@@ -4,7 +4,6 @@
     const config = window.GS_APP_CONFIG || {};
     const refs = {};
     const appState = {
-        csrfToken: typeof config.csrfToken === 'string' ? config.csrfToken : '',
         masterStates: Array.isArray(config.states) ? config.states.slice() : [],
         filters: {
             search: '',
@@ -31,10 +30,6 @@
     document.addEventListener('DOMContentLoaded', init);
 
     function init() {
-        if (!config.isAuthenticated) {
-            return;
-        }
-
         cacheReferences();
         if (!refs.addForm || !refs.tableBody) {
             return;
@@ -462,7 +457,6 @@
             const pincode = escapeHtml(address.pincode || '');
             const mobile1 = escapeHtml(address.mobile_1 || '');
             const mobile2 = escapeHtml(address.mobile_2 || '');
-            const specialNote = String(address.special_note || '').trim();
             const selected = appState.selectedIds.has(id) ? ' checked' : '';
 
             return '' +
@@ -474,7 +468,7 @@
                         '</label>' +
                     '</td>' +
                     '<td><div class="gs-row-name">' + fullName + '</div></td>' +
-                    '<td>' + renderAddressCell(address, specialNote) + '</td>' +
+                    '<td>' + renderAddressCell(address) + '</td>' +
                     '<td><div class="gs-row-location">' + district + '</div></td>' +
                     '<td><div class="gs-row-location">' + state + '</div></td>' +
                     '<td><div class="gs-row-location">' + pincode + '</div></td>' +
@@ -497,7 +491,7 @@
         renderSelectAllState();
     }
 
-    function renderAddressCell(address, specialNote) {
+    function renderAddressCell(address) {
         const lines = [];
         const houseFlat = String(address.house_flat_no || '').trim();
         const addressBody = String(address.address || '').trim();
@@ -517,10 +511,6 @@
 
         if (lines.length === 0) {
             lines.push('<div>-</div>');
-        }
-
-        if (specialNote) {
-            lines.push('<div class="gs-row-address-note">Note: ' + escapeHtml(specialNote) + '</div>');
         }
 
         return '<div class="gs-row-address">' + lines.join('') + '</div>';
@@ -610,7 +600,6 @@
         setFormValue(refs.editForm, 'pincode', address.pincode || '');
         setFormValue(refs.editForm, 'mobile_1', address.mobile_1 || '');
         setFormValue(refs.editForm, 'mobile_2', address.mobile_2 || '');
-        setFormValue(refs.editForm, 'special_note', address.special_note || '');
 
         openModal(refs.editModal);
         const firstInput = refs.editForm.querySelector('[name="full_name"]');
@@ -714,8 +703,7 @@
             state: String(formData.get('state') || '').trim(),
             pincode: String(formData.get('pincode') || '').trim(),
             mobile_1: String(formData.get('mobile_1') || '').trim(),
-            mobile_2: String(formData.get('mobile_2') || '').trim(),
-            special_note: String(formData.get('special_note') || '').trim()
+            mobile_2: String(formData.get('mobile_2') || '').trim()
         };
     }
 
@@ -823,9 +811,7 @@
 
         if (settings.body) {
             fetchOptions.headers['Content-Type'] = 'application/json';
-            fetchOptions.body = JSON.stringify(Object.assign({}, settings.body, {
-                csrf_token: appState.csrfToken
-            }));
+            fetchOptions.body = JSON.stringify(settings.body);
         }
 
         const response = await fetch(url.toString(), fetchOptions);
@@ -869,12 +855,6 @@
     function handleError(error) {
         const message = error && error.message ? error.message : 'Something went wrong. Please try again.';
         showNotice(message, 'danger');
-
-        if (error && (error.status === 401 || error.status === 419)) {
-            window.setTimeout(function () {
-                window.location.href = 'index.php';
-            }, 1400);
-        }
     }
 
     function setButtonBusy(button, isBusy, busyText) {
