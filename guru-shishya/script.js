@@ -31,10 +31,11 @@
 
     function init() {
         cacheReferences();
-        if (!refs.tableBody || !refs.editForm) {
+        if (!refs.addForm || !refs.tableBody) {
             return;
         }
 
+        populateSelect(refs.addState, appState.masterStates, '', 'Select State');
         populateSelect(refs.editState, appState.masterStates, '', 'Select State');
 
         bindTabs();
@@ -53,10 +54,6 @@
 
         if (config.bootError) {
             showNotice(config.bootError, 'danger', 0);
-        }
-
-        if (config.initialTab === 'saved-addresses') {
-            setActiveTab('saved-addresses');
         }
 
         refreshAllData({ preservePage: false }).catch(handleError);
@@ -81,7 +78,7 @@
         refs.tableMeta = document.getElementById('gsTableMeta');
         refs.pagination = document.getElementById('gsPagination');
         refs.selectAllVisible = document.getElementById('gsSelectAllVisible');
-        refs.addForm = document.getElementById('gsAddAddressForm');
+        refs.addForm = document.getElementById('gsAddForm');
         refs.editForm = document.getElementById('gsEditForm');
         refs.saveButton = document.getElementById('gsSaveButton');
         refs.updateButton = document.getElementById('gsUpdateButton');
@@ -111,6 +108,32 @@
     }
 
     function bindForms() {
+        refs.addForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!validateForm(refs.addForm)) {
+                return;
+            }
+
+            setButtonBusy(refs.saveButton, true, 'Saving...');
+
+            try {
+                await requestApi('save', {
+                    method: 'POST',
+                    body: collectAddressPayload(refs.addForm)
+                });
+
+                refs.addForm.reset();
+                refs.addState.value = '';
+                refs.addForm.querySelector('[name="full_name"]').focus();
+                await refreshAllData({ preservePage: false });
+                showNotice('Address saved successfully.', 'success');
+            } catch (error) {
+                handleError(error);
+            } finally {
+                setButtonBusy(refs.saveButton, false);
+            }
+        });
+
         refs.editForm.addEventListener('submit', async function (event) {
             event.preventDefault();
             if (!validateForm(refs.editForm)) {
