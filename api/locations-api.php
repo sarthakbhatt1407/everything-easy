@@ -1,41 +1,36 @@
 <?php
 /**
  * Locations API
- * Handles all location page (SEO landing page) operations
+ * Handles location management and public-facing location lookups.
  */
 
-// Enable error reporting for debugging
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 
-// Include database config
 require_once '../backend/config.php';
 
-// Set headers for CORS and JSON
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE');
 header('Access-Control-Allow-Headers: Content-Type');
 header('Content-Type: application/json');
 
-// Handle preflight requestss
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
 
-// Column definitions: type char for bind_param (s/i/d), whether required on create,
-// and a default applied when the column is omitted on create.
 $LOCATION_FIELDS = [
     'location_name'     => ['type' => 's', 'required' => true],
     'city_name'         => ['type' => 's', 'required' => true],
     'state'             => ['type' => 's', 'required' => true],
-    'country'           => ['type' => 's', 'required' => true],
+    'country'           => ['type' => 's', 'default' => 'India'],
     'postal_code'       => ['type' => 's'],
     'latitude'          => ['type' => 'd'],
     'longitude'         => ['type' => 'd'],
     'slug'              => ['type' => 's', 'required' => true],
     'meta_title'        => ['type' => 's'],
     'meta_description'  => ['type' => 's'],
+    'service_type'      => ['type' => 's', 'default' => ''],
     'meta_keyword'      => ['type' => 's'],
     'h1_title'          => ['type' => 's'],
     'page_title'        => ['type' => 's'],
@@ -63,13 +58,17 @@ $LOCATION_FIELDS = [
 
 try {
     $conn = getDBConnection();
+    $locationColumns = getLocationColumns($conn);
+    $supportedFields = filterSupportedLocationFields($LOCATION_FIELDS, $locationColumns);
 
-    $action = '';
+    $action = 'getAll';
+    $data = [];
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $input = file_get_contents('php://input');
-        $data = json_decode($input, true);
-        if (!is_array($data)) {
-            $data = [];
+        $decoded = json_decode($input, true);
+        if (is_array($decoded)) {
+            $data = $decoded;
         }
         $action = isset($data['action']) ? $data['action'] : '';
     } else {
@@ -78,7 +77,11 @@ try {
 
     switch ($action) {
         case 'getAll':
-            getAllLocations($conn);
+            getAllLocations($conn, $locationColumns);
+            break;
+
+        case 'getFilters':
+            getLocationFilters($conn);
             break;
 
         case 'getOne':
@@ -98,74 +101,159 @@ try {
             break;
 
         case 'create':
-            createLocation($conn, $data, $LOCATION_FIELDS);
+            createLocation($conn, $data, $supportedFields);
             break;
 
         case 'update':
-            updateLocation($conn, $data, $LOCATION_FIELDS);
+            updateLocation($conn, $data, $supportedFields);
             break;
 
         case 'delete':
-            deleteLocation($conn, $data['id'] ?? null);
+            deleteLocation($conn, isset($data['id']) ? $data['id'] : null);
             break;
 
         default:
             sendJSONResponse(false, 'Invalid action');
     }
 } catch (Exception $e) {
-    logError("Exception: " . $e->getMessage());
+    logError('Locations API exception: ' . $e->getMessage());
     sendJSONResponse(false, 'An error occurred. Please try again later.');
 }
 
-// Get All Locations (paginated, with optional status/search filters)
-function getAllLocations($conn) {
+function getAllLocations($conn, $locationColumns) {
     $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-    $limit = isset($_GET['limit']) ? min(100, max(1, intval($_GET['limit']))) : 20;
-    $offset = ($page - 1) * $limit;
+    $limit = isset($_GET['limit']) ? intval($_GET['limit']) : 25;
+    if (!in_array($limit, [25, 50, 100], true)) {
+        $limit = max(1, min(100, $limit));
+    }
+    if ($limit <= 0) {
+        $limit = 25;
+    }
+
+    $state = isset($_GET['state']) ? trim($_GET['state']) : '';
+    $city = isset($_GET['city']) ? trim($_GET['city']) : '';
+    $search = isset($_GET['search']) ? trim($_GET['search']) : '';
+    $status = isset($_GET['status']) ? trim($_GET['status']) : '';
 
     $where = [];
     $types = '';
     $params = [];
 
-    if (isset($_GET['status']) && $_GET['status'] !== '') {
+    if ($state !== '') {
+        $where[] = 'state = ?';
+        $types .= 's';
+        $params[] = $state;
+    }
+
+    if ($city !== '') {
+        $where[] = 'city_name = ?';
+        $types .= 's';
+        $params[] = $city;
+    }
+
+    if ($status !== '' && isset($locationColumns['status'])) {
         $where[] = 'status = ?';
         $types .= 'i';
-        $params[] = intval($_GET['status']);
+        $params[] = intval($status);
     }
 
-    if (isset($_GET['search']) && trim($_GET['search']) !== '') {
-        $where[] = '(location_name LIKE ? OR city_name LIKE ? OR state LIKE ?)';
-        $searchTerm = '%' . $_GET['search'] . '%';
-        $types .= 'sss';
-        $params[] = $searchTerm;
-        $params[] = $searchTerm;
-        $params[] = $searchTerm;
+    if ($search !== '') {
+        $searchConditions = ['location_name LIKE ?', 'city_name LIKE ?', 'state LIKE ?', 'slug LIKE ?'];
+        $searchValues = 4;
+
+        if (isset($locationColumns['country'])) {
+            $searchConditions[] = 'country LIKE ?';
+            $searchValues++;
+        }
+
+        if (isset($locationColumns['service_type'])) {
+            $searchConditions[] = 'service_type LIKE ?';
+            $searchValues++;
+        }
+
+        $where[] = '(' . implode(' OR ', $searchConditions) . ')';
+        $searchTerm = '%' . $search . '%';
+        $types .= str_repeat('s', $searchValues);
+
+        for ($index = 0; $index < $searchValues; $index++) {
+            $params[] = $searchTerm;
+        }
     }
 
-    $whereSql = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
+    $whereSql = count($where) > 0 ? ' WHERE ' . implode(' AND ', $where) : '';
 
-    $countSql = "SELECT COUNT(*) as total FROM locations $whereSql";
+    $countSql = 'SELECT COUNT(*) AS total FROM locations' . $whereSql;
     $countStmt = $conn->prepare($countSql);
+    if ($countStmt === false) {
+        logError('Locations count prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Unable to load locations. Please try again.');
+    }
+
     if (count($params) > 0) {
         $countStmt->bind_param($types, ...$params);
     }
-    $countStmt->execute();
-    $total = intval($countStmt->get_result()->fetch_assoc()['total']);
+
+    if (!$countStmt->execute()) {
+        logError('Locations count execute error: ' . $countStmt->error);
+        $countStmt->close();
+        sendJSONResponse(false, 'Unable to load locations. Please try again.');
+    }
+
+    $countResult = $countStmt->get_result()->fetch_assoc();
+    $total = isset($countResult['total']) ? intval($countResult['total']) : 0;
     $countStmt->close();
 
-    $sql = "SELECT * FROM locations $whereSql ORDER BY id DESC LIMIT ? OFFSET ?";
-    $stmt = $conn->prepare($sql);
-    $listTypes = $types . 'ii';
-    $listParams = array_merge($params, [$limit, $offset]);
-    $stmt->bind_param($listTypes, ...$listParams);
-    $stmt->execute();
-    $result = $stmt->get_result();
+    $totalPages = $total > 0 ? (int) ceil($total / $limit) : 1;
+    if ($page > $totalPages) {
+        $page = $totalPages;
+    }
+    $offset = ($page - 1) * $limit;
 
+    $selectSql = implode(', ', [
+        'id',
+        'location_name',
+        'city_name',
+        'state',
+        isset($locationColumns['country']) ? 'country' : "'' AS country",
+        'slug',
+        isset($locationColumns['meta_title']) ? 'meta_title' : 'NULL AS meta_title',
+        isset($locationColumns['meta_description']) ? 'meta_description' : 'NULL AS meta_description',
+        isset($locationColumns['service_type']) ? 'service_type' : "'' AS service_type",
+        isset($locationColumns['status']) ? 'status' : '1 AS status',
+        isset($locationColumns['created_at']) ? 'created_at' : 'NULL AS created_at',
+        isset($locationColumns['updated_at']) ? 'updated_at' : 'NULL AS updated_at',
+    ]);
+
+    $sql = 'SELECT ' . $selectSql . ' FROM locations' . $whereSql . ' ORDER BY id DESC LIMIT ? OFFSET ?';
+    $stmt = $conn->prepare($sql);
+    if ($stmt === false) {
+        logError('Locations list prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Unable to load locations. Please try again.');
+    }
+
+    $listTypes = $types . 'ii';
+    $listParams = $params;
+    $listParams[] = $limit;
+    $listParams[] = $offset;
+    $stmt->bind_param($listTypes, ...$listParams);
+
+    if (!$stmt->execute()) {
+        logError('Locations list execute error: ' . $stmt->error);
+        $stmt->close();
+        sendJSONResponse(false, 'Unable to load locations. Please try again.');
+    }
+
+    $result = $stmt->get_result();
     $locations = [];
+
     while ($row = $result->fetch_assoc()) {
         $locations[] = $row;
     }
+
     $stmt->close();
+
+    $from = $total === 0 ? 0 : $offset + 1;
+    $to = $total === 0 ? 0 : min($offset + $limit, $total);
 
     sendJSONResponse(true, 'Locations retrieved successfully', [
         'locations' => $locations,
@@ -173,57 +261,175 @@ function getAllLocations($conn) {
             'page' => $page,
             'limit' => $limit,
             'total' => $total,
-            'total_pages' => (int) ceil($total / $limit),
+            'total_pages' => $totalPages,
+            'from' => $from,
+            'to' => $to,
         ],
     ]);
 }
 
-// Get One Location by ID
+function getLocationFilters($conn) {
+    $selectedState = isset($_GET['state']) ? trim($_GET['state']) : '';
+    $includeSummary = !isset($_GET['include_summary']) || $_GET['include_summary'] !== '0';
+
+    $states = [];
+    $stateQuery = "SELECT DISTINCT state FROM locations WHERE state IS NOT NULL AND TRIM(state) <> '' ORDER BY state ASC";
+    $stateResult = $conn->query($stateQuery);
+    if ($stateResult === false) {
+        logError('Location states query error: ' . $conn->error);
+        sendJSONResponse(false, 'Unable to load filters. Please try again.');
+    }
+
+    while ($row = $stateResult->fetch_assoc()) {
+        $states[] = $row['state'];
+    }
+
+    $cities = [];
+    if ($selectedState !== '') {
+        $cityStmt = $conn->prepare(
+            "SELECT DISTINCT city_name FROM locations
+             WHERE state = ? AND city_name IS NOT NULL AND TRIM(city_name) <> ''
+             ORDER BY city_name ASC"
+        );
+
+        if ($cityStmt === false) {
+            logError('Location cities prepare error: ' . $conn->error);
+            sendJSONResponse(false, 'Unable to load filters. Please try again.');
+        }
+
+        $cityStmt->bind_param('s', $selectedState);
+
+        if (!$cityStmt->execute()) {
+            logError('Location cities execute error: ' . $cityStmt->error);
+            $cityStmt->close();
+            sendJSONResponse(false, 'Unable to load filters. Please try again.');
+        }
+
+        $cityResult = $cityStmt->get_result();
+        while ($row = $cityResult->fetch_assoc()) {
+            $cities[] = $row['city_name'];
+        }
+        $cityStmt->close();
+    }
+
+    $summary = null;
+    if ($includeSummary) {
+        $summarySql = "
+            SELECT
+                COUNT(*) AS total_locations,
+                COUNT(DISTINCT CASE
+                    WHEN TRIM(COALESCE(state, '')) = '' THEN NULL
+                    ELSE TRIM(state)
+                END) AS total_states,
+                COUNT(DISTINCT CASE
+                    WHEN TRIM(COALESCE(city_name, '')) = '' THEN NULL
+                    ELSE CONCAT(TRIM(COALESCE(state, '')), '||', TRIM(city_name))
+                END) AS total_cities
+            FROM locations
+        ";
+        $summaryResult = $conn->query($summarySql);
+        if ($summaryResult === false) {
+            logError('Location summary query error: ' . $conn->error);
+            sendJSONResponse(false, 'Unable to load filters. Please try again.');
+        }
+
+        $summary = $summaryResult->fetch_assoc();
+        $summary = [
+            'total_locations' => isset($summary['total_locations']) ? intval($summary['total_locations']) : 0,
+            'total_states' => isset($summary['total_states']) ? intval($summary['total_states']) : 0,
+            'total_cities' => isset($summary['total_cities']) ? intval($summary['total_cities']) : 0,
+        ];
+    }
+
+    sendJSONResponse(true, 'Location filters retrieved successfully', [
+        'states' => $states,
+        'cities' => $cities,
+        'summary' => $summary,
+    ]);
+}
+
 function getOneLocation($conn, $id) {
     $id = intval($id);
-    $stmt = $conn->prepare("SELECT * FROM locations WHERE id = ?");
-    $stmt->bind_param("i", $id);
-    $stmt->execute();
+    $stmt = $conn->prepare('SELECT * FROM locations WHERE id = ?');
+    if ($stmt === false) {
+        logError('Location getOne prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Unable to load location. Please try again.');
+    }
+
+    $stmt->bind_param('i', $id);
+
+    if (!$stmt->execute()) {
+        logError('Location getOne execute error: ' . $stmt->error);
+        $stmt->close();
+        sendJSONResponse(false, 'Unable to load location. Please try again.');
+    }
+
     $result = $stmt->get_result();
 
     if ($result->num_rows > 0) {
-        sendJSONResponse(true, 'Location retrieved successfully', ['location' => $result->fetch_assoc()]);
-    } else {
-        sendJSONResponse(false, 'Location not found');
+        $location = $result->fetch_assoc();
+        $stmt->close();
+        sendJSONResponse(true, 'Location retrieved successfully', ['location' => $location]);
     }
+
+    $stmt->close();
+    sendJSONResponse(false, 'Location not found');
 }
 
-// Get One Location by slug (for the public-facing location page)
 function getLocationBySlug($conn, $slug) {
-    $stmt = $conn->prepare("SELECT * FROM locations WHERE slug = ? AND status = 1");
-    $stmt->bind_param("s", $slug);
-    $stmt->execute();
+    $stmt = $conn->prepare('SELECT * FROM locations WHERE slug = ? AND status = 1');
+    if ($stmt === false) {
+        logError('Location getBySlug prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Unable to load location. Please try again.');
+    }
+
+    $stmt->bind_param('s', $slug);
+
+    if (!$stmt->execute()) {
+        logError('Location getBySlug execute error: ' . $stmt->error);
+        $stmt->close();
+        sendJSONResponse(false, 'Unable to load location. Please try again.');
+    }
+
     $result = $stmt->get_result();
 
     if ($result->num_rows > 0) {
-        sendJSONResponse(true, 'Location retrieved successfully', ['location' => $result->fetch_assoc()]);
-    } else {
-        sendJSONResponse(false, 'Location not found');
+        $location = $result->fetch_assoc();
+        $stmt->close();
+        sendJSONResponse(true, 'Location retrieved successfully', ['location' => $location]);
     }
+
+    $stmt->close();
+    sendJSONResponse(false, 'Location not found');
 }
 
-// Create Location
 function createLocation($conn, $data, $fields) {
-    foreach ($fields as $name => $def) {
-        if (!empty($def['required']) && $name !== 'slug' && empty($data[$name])) {
+    foreach ($fields as $name => $definition) {
+        if (!empty($definition['required']) && $name !== 'slug' && empty($data[$name])) {
             sendJSONResponse(false, "Field '$name' is required");
         }
     }
 
-    $rawSlug = !empty($data['slug']) ? $data['slug'] : $data['location_name'];
+    $rawSlug = !empty($data['slug']) ? $data['slug'] : (isset($data['location_name']) ? $data['location_name'] : '');
     $slug = generateLocationSlug($rawSlug);
-    if (empty($slug)) {
+    if ($slug === '') {
         sendJSONResponse(false, 'Unable to generate slug for this location.');
     }
 
-    $slugCheckStmt = $conn->prepare("SELECT id FROM locations WHERE slug = ? LIMIT 1");
-    $slugCheckStmt->bind_param("s", $slug);
-    $slugCheckStmt->execute();
+    $slugCheckStmt = $conn->prepare('SELECT id FROM locations WHERE slug = ? LIMIT 1');
+    if ($slugCheckStmt === false) {
+        logError('Create location slug check prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Failed to create location');
+    }
+
+    $slugCheckStmt->bind_param('s', $slug);
+
+    if (!$slugCheckStmt->execute()) {
+        logError('Create location slug check execute error: ' . $slugCheckStmt->error);
+        $slugCheckStmt->close();
+        sendJSONResponse(false, 'Failed to create location');
+    }
+
     if ($slugCheckStmt->get_result()->num_rows > 0) {
         $slugCheckStmt->close();
         sendJSONResponse(false, 'This location slug already exists.');
@@ -231,68 +437,99 @@ function createLocation($conn, $data, $fields) {
     $slugCheckStmt->close();
 
     $values = buildFieldValues($fields, $data, $slug);
-
     $columns = array_keys($values);
     $placeholders = implode(', ', array_fill(0, count($columns), '?'));
-    $types = implode('', array_map(fn($name) => $fields[$name]['type'], $columns));
+    $types = implode('', array_map(function ($name) use ($fields) {
+        return $fields[$name]['type'];
+    }, $columns));
 
-    $sql = "INSERT INTO locations (" . implode(', ', $columns) . ") VALUES ($placeholders)";
+    $sql = 'INSERT INTO locations (' . implode(', ', $columns) . ') VALUES (' . $placeholders . ')';
     $stmt = $conn->prepare($sql);
     if ($stmt === false) {
-        logError("Create location prepare error: " . $conn->error);
+        logError('Create location prepare error: ' . $conn->error);
         sendJSONResponse(false, 'Failed to create location');
     }
 
     $stmt->bind_param($types, ...array_values($values));
 
     if ($stmt->execute()) {
-        sendJSONResponse(true, 'Location created successfully', ['id' => $stmt->insert_id, 'slug' => $slug]);
-    } else {
-        logError("Create location error: " . $stmt->error);
-        sendJSONResponse(false, 'Failed to create location');
+        $insertId = $stmt->insert_id;
+        $stmt->close();
+        sendJSONResponse(true, 'Location created successfully', ['id' => $insertId, 'slug' => $slug]);
     }
+
+    logError('Create location execute error: ' . $stmt->error);
+    $stmt->close();
+    sendJSONResponse(false, 'Failed to create location');
 }
 
-// Update Location (partial update - only fields present in the request are changed)
 function updateLocation($conn, $data, $fields) {
     if (empty($data['id'])) {
         sendJSONResponse(false, 'Location ID is required');
     }
+
     $id = intval($data['id']);
 
-    $existingStmt = $conn->prepare("SELECT * FROM locations WHERE id = ?");
-    $existingStmt->bind_param("i", $id);
-    $existingStmt->execute();
+    $existingStmt = $conn->prepare('SELECT * FROM locations WHERE id = ?');
+    if ($existingStmt === false) {
+        logError('Update location existing prepare error: ' . $conn->error);
+        sendJSONResponse(false, 'Failed to update location');
+    }
+
+    $existingStmt->bind_param('i', $id);
+
+    if (!$existingStmt->execute()) {
+        logError('Update location existing execute error: ' . $existingStmt->error);
+        $existingStmt->close();
+        sendJSONResponse(false, 'Failed to update location');
+    }
+
     $existingResult = $existingStmt->get_result();
     if ($existingResult->num_rows === 0) {
         $existingStmt->close();
         sendJSONResponse(false, 'Location not found');
     }
+
     $existing = $existingResult->fetch_assoc();
     $existingStmt->close();
 
-    if (array_key_exists('location_name', $data) && empty($data['location_name'])) {
+    if (array_key_exists('location_name', $data) && trim((string) $data['location_name']) === '') {
         sendJSONResponse(false, "Field 'location_name' is required");
     }
-    foreach (['city_name', 'state', 'country'] as $required) {
-        if (array_key_exists($required, $data) && empty($data[$required])) {
-            sendJSONResponse(false, "Field '$required' is required");
+
+    foreach (['city_name', 'state'] as $requiredField) {
+        if (array_key_exists($requiredField, $data) && trim((string) $data[$requiredField]) === '') {
+            sendJSONResponse(false, "Field '$requiredField' is required");
         }
     }
 
-    if (array_key_exists('slug', $data) && !empty($data['slug'])) {
+    if (array_key_exists('slug', $data) && trim((string) $data['slug']) !== '') {
         $slug = generateLocationSlug($data['slug']);
+    } elseif (array_key_exists('location_name', $data) && trim((string) $data['location_name']) !== '') {
+        $slug = generateLocationSlug($data['location_name']);
     } else {
-        $slug = $existing['slug'];
+        $slug = isset($existing['slug']) ? $existing['slug'] : '';
     }
-    if (empty($slug)) {
+
+    if ($slug === '') {
         sendJSONResponse(false, 'Unable to generate slug for this location.');
     }
 
     if ($slug !== $existing['slug']) {
-        $slugCheckStmt = $conn->prepare("SELECT id FROM locations WHERE slug = ? AND id != ? LIMIT 1");
-        $slugCheckStmt->bind_param("si", $slug, $id);
-        $slugCheckStmt->execute();
+        $slugCheckStmt = $conn->prepare('SELECT id FROM locations WHERE slug = ? AND id != ? LIMIT 1');
+        if ($slugCheckStmt === false) {
+            logError('Update location slug check prepare error: ' . $conn->error);
+            sendJSONResponse(false, 'Failed to update location');
+        }
+
+        $slugCheckStmt->bind_param('si', $slug, $id);
+
+        if (!$slugCheckStmt->execute()) {
+            logError('Update location slug check execute error: ' . $slugCheckStmt->error);
+            $slugCheckStmt->close();
+            sendJSONResponse(false, 'Failed to update location');
+        }
+
         if ($slugCheckStmt->get_result()->num_rows > 0) {
             $slugCheckStmt->close();
             sendJSONResponse(false, 'This location slug already exists.');
@@ -302,15 +539,18 @@ function updateLocation($conn, $data, $fields) {
 
     $merged = array_merge($existing, $data);
     $values = buildFieldValues($fields, $merged, $slug);
-
     $columns = array_keys($values);
-    $setSql = implode(', ', array_map(fn($col) => "$col = ?", $columns));
-    $types = implode('', array_map(fn($name) => $fields[$name]['type'], $columns)) . 'i';
+    $setSql = implode(', ', array_map(function ($column) {
+        return $column . ' = ?';
+    }, $columns));
+    $types = implode('', array_map(function ($name) use ($fields) {
+        return $fields[$name]['type'];
+    }, $columns)) . 'i';
 
-    $sql = "UPDATE locations SET $setSql, updated_at = CURRENT_TIMESTAMP WHERE id = ?";
+    $sql = 'UPDATE locations SET ' . $setSql . ', updated_at = CURRENT_TIMESTAMP WHERE id = ?';
     $stmt = $conn->prepare($sql);
     if ($stmt === false) {
-        logError("Update location prepare error: " . $conn->error);
+        logError('Update location prepare error: ' . $conn->error);
         sendJSONResponse(false, 'Failed to update location');
     }
 
@@ -319,76 +559,111 @@ function updateLocation($conn, $data, $fields) {
     $stmt->bind_param($types, ...$bindValues);
 
     if ($stmt->execute()) {
+        $stmt->close();
         sendJSONResponse(true, 'Location updated successfully');
-    } else {
-        logError("Update location error: " . $stmt->error);
-        sendJSONResponse(false, 'Failed to update location');
     }
+
+    logError('Update location execute error: ' . $stmt->error);
+    $stmt->close();
+    sendJSONResponse(false, 'Failed to update location');
 }
 
-// Delete Location
 function deleteLocation($conn, $id) {
     if (empty($id)) {
         sendJSONResponse(false, 'Location ID is required');
     }
-    $id = intval($id);
-    $stmt = $conn->prepare("DELETE FROM locations WHERE id = ?");
-    $stmt->bind_param("i", $id);
 
-    if ($stmt->execute()) {
-        if ($stmt->affected_rows > 0) {
-            sendJSONResponse(true, 'Location deleted successfully');
-        } else {
-            sendJSONResponse(false, 'Location not found');
-        }
-    } else {
-        logError("Delete location error: " . $stmt->error);
+    $id = intval($id);
+    $stmt = $conn->prepare('DELETE FROM locations WHERE id = ?');
+    if ($stmt === false) {
+        logError('Delete location prepare error: ' . $conn->error);
         sendJSONResponse(false, 'Failed to delete location');
     }
+
+    $stmt->bind_param('i', $id);
+
+    if (!$stmt->execute()) {
+        logError('Delete location execute error: ' . $stmt->error);
+        $stmt->close();
+        sendJSONResponse(false, 'Failed to delete location');
+    }
+
+    if ($stmt->affected_rows > 0) {
+        $stmt->close();
+        sendJSONResponse(true, 'Location deleted successfully');
+    }
+
+    $stmt->close();
+    sendJSONResponse(false, 'Location not found');
 }
 
-// Builds the ordered [column => value] map used for INSERT/UPDATE, applying
-// defaults and JSON-encoding array values for schema_json/faq_json.
+function getLocationColumns($conn) {
+    $result = $conn->query('SHOW COLUMNS FROM locations');
+    if ($result === false) {
+        logError('Show columns query error: ' . $conn->error);
+        throw new RuntimeException('Unable to inspect locations table columns.');
+    }
+
+    $columns = [];
+    while ($row = $result->fetch_assoc()) {
+        $columns[$row['Field']] = true;
+    }
+
+    return $columns;
+}
+
+function filterSupportedLocationFields($fields, $locationColumns) {
+    $supportedFields = [];
+    foreach ($fields as $name => $definition) {
+        if (isset($locationColumns[$name])) {
+            $supportedFields[$name] = $definition;
+        }
+    }
+    return $supportedFields;
+}
+
 function buildFieldValues($fields, $data, $slug) {
     $values = [];
-    foreach ($fields as $name => $def) {
+
+    foreach ($fields as $name => $definition) {
         if ($name === 'slug') {
             $values[$name] = $slug;
             continue;
         }
 
         $hasValue = array_key_exists($name, $data) && $data[$name] !== '' && $data[$name] !== null;
-
         if (!$hasValue) {
-            $values[$name] = $def['default'] ?? null;
+            $values[$name] = array_key_exists('default', $definition) ? $definition['default'] : null;
             continue;
         }
 
         $value = $data[$name];
 
-        if (!empty($def['json']) && is_array($value)) {
+        if (!empty($definition['json']) && is_array($value)) {
             $value = json_encode($value);
         }
 
-        if ($def['type'] === 'i') {
+        if ($definition['type'] === 'i') {
             $value = intval($value);
-        } elseif ($def['type'] === 'd') {
+        } elseif ($definition['type'] === 'd') {
             $value = floatval($value);
+        } else {
+            $value = trim((string) $value);
         }
 
         $values[$name] = $value;
     }
+
     return $values;
 }
 
 function generateLocationSlug($text) {
-    $slug = strtolower(trim($text));
+    $slug = strtolower(trim((string) $text));
     $slug = preg_replace('/[^a-z0-9\s-]/', '', $slug);
     $slug = preg_replace('/[\s-]+/', '-', $slug);
     return trim($slug, '-');
 }
 
-// Close connection at the end
 if (isset($conn)) {
     closeDBConnection($conn);
 }
