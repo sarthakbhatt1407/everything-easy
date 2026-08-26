@@ -1,114 +1,384 @@
--- Everything Easy Database Setup
--- Create database
-CREATE DATABASE IF NOT EXISTS everything_easy;
-USE everything_easy;
+-- phpMyAdmin SQL Dump
+-- version 5.2.3
+-- https://www.phpmyadmin.net/
+--
+-- Host: localhost:3306
+-- Generation Time: Aug 26, 2026 at 01:55 AM
+-- Server version: 10.11.18-MariaDB-cll-lve
+-- PHP Version: 8.4.24
 
--- Create quotes table
-CREATE TABLE IF NOT EXISTS quotes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    first_name VARCHAR(100) NOT NULL,
-    last_name VARCHAR(100) NOT NULL,
-    email VARCHAR(255) NOT NULL,
-    phone VARCHAR(20),
-    company_name VARCHAR(255),
-    service VARCHAR(100) NOT NULL,
-    budget VARCHAR(50),
-    timeline VARCHAR(50),
-    project_details TEXT NOT NULL,
-    newsletter TINYINT(1) DEFAULT 0,
-    status ENUM('pending', 'in-progress', 'completed') DEFAULT 'pending',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_email (email),
-    INDEX idx_status (status),
-    INDEX idx_created_at (created_at)
+SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+START TRANSACTION;
+SET time_zone = "+00:00";
+
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
+/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
+/*!40101 SET NAMES utf8mb4 */;
+
+--
+-- Database: `EverythingeasyDatabase`
+--
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `blog_post`
+--
+
+CREATE TABLE `blog_post` (
+  `id` int(11) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `slug` varchar(255) NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `meta_keywords` varchar(255) DEFAULT NULL,
+  `description` text DEFAULT NULL,
+  `content` text DEFAULT NULL,
+  `publish_date` date DEFAULT NULL,
+  `author` varchar(255) DEFAULT NULL,
+  `category` varchar(255) DEFAULT NULL,
+  `tags` varchar(255) DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'published',
+  `views` int(11) NOT NULL DEFAULT 0,
+  `image_url` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `blog_posts`
+--
+
+CREATE TABLE `blog_posts` (
+  `id` int(11) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `slug` varchar(255) NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `description` text DEFAULT NULL,
+  `content` text DEFAULT NULL,
+  `publish_date` date DEFAULT NULL,
+  `author` varchar(255) DEFAULT NULL,
+  `category` varchar(255) DEFAULT NULL,
+  `tags` varchar(255) DEFAULT NULL,
+  `image_url` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `contact_form`
+--
+
+CREATE TABLE `contact_form` (
+  `id` int(11) NOT NULL,
+  `first_name` varchar(100) DEFAULT NULL,
+  `last_name` varchar(100) DEFAULT NULL,
+  `email` varchar(150) DEFAULT NULL,
+  `services` varchar(150) DEFAULT NULL,
+  `message` text DEFAULT NULL,
+  `submitted_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `hotels`
+--
+
+CREATE TABLE `hotels` (
+  `id` int(11) NOT NULL,
+  `name` varchar(255) DEFAULT NULL,
+  `city` varchar(100) DEFAULT NULL,
+  `state` varchar(100) DEFAULT NULL,
+  `rating` decimal(2,1) DEFAULT NULL,
+  `price` decimal(10,2) DEFAULT NULL,
+  `contact` varchar(20) DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `address` text DEFAULT NULL,
+  `facilities` text DEFAULT NULL,
+  `food_type` varchar(50) DEFAULT NULL,
+  `cuisine` varchar(100) DEFAULT NULL,
+  `reviews_count` int(11) DEFAULT NULL,
+  `opening_time` time DEFAULT NULL,
+  `closing_time` time DEFAULT NULL,
+  `latitude` decimal(10,8) DEFAULT NULL,
+  `longitude` decimal(11,8) DEFAULT NULL,
+  `open_days` varchar(100) DEFAULT NULL,
+  `customer_review` text DEFAULT NULL,
+  `customer_review2` text DEFAULT NULL,
+  `customer_review3` text DEFAULT NULL,
+  `customer_review4` text DEFAULT NULL,
+  `customer_review5` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `job_applications`
+--
+
+CREATE TABLE `job_applications` (
+  `id` int(11) NOT NULL,
+  `full_name` varchar(255) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `phone` varchar(50) NOT NULL,
+  `position` varchar(100) NOT NULL,
+  `experience` int(11) NOT NULL,
+  `portfolio` varchar(500) DEFAULT NULL,
+  `cover_letter` text NOT NULL,
+  `resume_path` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `locations`
+--
+
+CREATE TABLE `locations` (
+  `id` int(11) NOT NULL,
+  `location_name` varchar(255) NOT NULL,
+  `city_name` varchar(255) NOT NULL,
+  `state` varchar(255) NOT NULL,
+  `country` varchar(100) NOT NULL,
+  `postal_code` varchar(20) DEFAULT NULL,
+  `latitude` decimal(10,8) DEFAULT NULL,
+  `longitude` decimal(11,8) DEFAULT NULL,
+  `slug` varchar(255) NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `meta_keyword` text DEFAULT NULL,
+  `h1_title` varchar(255) DEFAULT NULL,
+  `page_title` varchar(255) DEFAULT NULL,
+  `short_description` text DEFAULT NULL,
+  `content` longtext DEFAULT NULL,
+  `og_title` varchar(255) DEFAULT NULL,
+  `og_description` text DEFAULT NULL,
+  `og_image` varchar(255) DEFAULT NULL,
+  `canonical_url` varchar(255) DEFAULT NULL,
+  `robots` varchar(100) NOT NULL DEFAULT 'index, follow',
+  `schema_type` varchar(100) DEFAULT NULL,
+  `schema_json` longtext DEFAULT NULL,
+  `faq_json` longtext DEFAULT NULL,
+  `area_served` varchar(255) DEFAULT NULL,
+  `image` varchar(255) DEFAULT NULL,
+  `image_alt` varchar(255) DEFAULT NULL,
+  `banner_image` varchar(255) DEFAULT NULL,
+  `review_rating` decimal(2,1) DEFAULT NULL,
+  `review_count` int(11) DEFAULT 0,
+  `priority` decimal(2,1) NOT NULL DEFAULT 0.8,
+  `changefreq` varchar(20) NOT NULL DEFAULT 'monthly',
+  `lastmod` datetime DEFAULT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `locations_application`
+--
+
+CREATE TABLE `locations_application` (
+  `id` int(11) NOT NULL,
+  `location_name` varchar(255) NOT NULL,
+  `city_name` varchar(255) NOT NULL,
+  `state` varchar(255) NOT NULL,
+  `slug` varchar(255) NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `meta_keyword` text DEFAULT NULL,
+  `og_title` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `quotes`
+--
+
+CREATE TABLE `quotes` (
+  `id` int(11) NOT NULL,
+  `first_name` varchar(100) NOT NULL,
+  `last_name` varchar(100) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `phone` varchar(20) DEFAULT NULL,
+  `company_name` varchar(255) DEFAULT NULL,
+  `service` varchar(100) NOT NULL,
+  `budget` varchar(50) DEFAULT NULL,
+  `timeline` varchar(50) DEFAULT NULL,
+  `lead_source` varchar(50) DEFAULT NULL COMMENT 'google_ads, seo, referral, social_media, direct, other',
+  `project_details` text NOT NULL,
+  `newsletter` tinyint(1) DEFAULT 0,
+  `status` enum('pending','in-progress','completed') DEFAULT 'pending',
+  `lead_category` varchar(20) NOT NULL DEFAULT 'genuine' COMMENT 'genuine, spam, fake, internship, job',
+  `remarks` text DEFAULT NULL COMMENT 'Internal follow-up notes, not shown to client',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Insert sample data for testing
-INSERT INTO quotes (first_name, last_name, email, phone, company_name, service, budget, timeline, project_details, status, created_at) VALUES
-('John', 'Doe', 'john.doe@example.com', '+1 (555) 123-4567', 'Tech Solutions Inc.', 'web-development', '5k-10k', '2-3-months', 'We need a responsive website for our IT services company with modern design, contact forms, and service showcase pages.', 'pending', '2025-12-05 10:30:00'),
-('Sarah', 'Miller', 'sarah.m@example.com', '+1 (555) 987-6543', 'Digital Agency', 'app-development', '10k-25k', '3-6-months', 'Looking for a mobile app with user authentication, payment integration, and real-time notifications.', 'in-progress', '2025-12-04 14:20:00'),
-('Robert', 'Johnson', 'robert.j@example.com', '+1 (555) 456-7890', 'StartUp Co.', 'seo', 'under-5k', '1-month', 'Need SEO optimization for our existing website to improve search rankings and organic traffic.', 'completed', '2025-12-03 09:15:00'),
-('Emily', 'White', 'emily.white@example.com', '+1 (555) 234-5678', 'E-Commerce Ltd.', 'web-development', '25k-50k', '3-6-months', 'Complete e-commerce platform with inventory management, payment gateway, and admin dashboard.', 'pending', '2025-12-02 16:45:00'),
-('Michael', 'Brown', 'michael.b@example.com', '+1 (555) 345-6789', 'Creative Studio', 'seo', '5k-10k', '2-3-months', 'Comprehensive SEO and digital marketing campaign for brand awareness and lead generation.', 'in-progress', '2025-12-01 11:30:00');
+-- --------------------------------------------------------
 
--- Create blogs table
-CREATE TABLE IF NOT EXISTS blogs (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    slug VARCHAR(255) NOT NULL,
-    excerpt TEXT NOT NULL,
-    meta_description TEXT,
-    meta_keywords VARCHAR(500),
-    content LONGTEXT NOT NULL,
-    image_url VARCHAR(500) NOT NULL,
-    category VARCHAR(100) NOT NULL,
-    author VARCHAR(100) NOT NULL,
-    status ENUM('published', 'draft') DEFAULT 'draft',
-    tags TEXT,
-    views INT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE INDEX idx_slug (slug),
-    INDEX idx_status (status),
-    INDEX idx_category (category),
-    INDEX idx_created_at (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--
+-- Table structure for table `users`
+--
 
--- Insert sample blog posts
-INSERT INTO blogs (title, slug, excerpt, content, image_url, category, author, status, tags, views, created_at) VALUES
-('Top Digital Marketing Trends to Watch in 2025', 
- 'top-digital-marketing-trends-to-watch-in-2025',
- 'Discover the latest digital marketing strategies that will dominate 2025. From AI-powered campaigns to personalized customer experiences...', 
- '<p class="lead">Digital marketing is evolving faster than ever, and 2025 promises to bring exciting new opportunities for businesses to connect with their audiences.</p><h3 class="fw-bold mt-4 mb-3">1. AI-Powered Personalization</h3><p>Artificial Intelligence is revolutionizing how businesses interact with customers. AI-powered tools can now analyze customer behavior, predict preferences, and deliver personalized content at scale.</p><h3 class="fw-bold mt-4 mb-3">2. Voice Search Optimization</h3><p>With the rise of smart speakers and voice assistants, optimizing for voice search is no longer optional. Businesses need to focus on conversational keywords and natural language.</p><h3 class="fw-bold mt-4 mb-3">3. Video Marketing Dominance</h3><p>Video content continues to reign supreme in digital marketing. Short-form videos on platforms like TikTok, Instagram Reels, and YouTube Shorts are capturing attention like never before.</p>',
- 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&h=600&q=80',
- 'Digital Marketing',
- 'Admin',
- 'published',
- 'digital marketing, trends, ai, video marketing',
- 156,
- '2025-12-05 10:00:00'),
+CREATE TABLE `users` (
+  `id` int(11) NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `username` varchar(100) NOT NULL,
+  `email` varchar(150) NOT NULL,
+  `phone` varchar(20) DEFAULT NULL,
+  `password` varchar(255) NOT NULL,
+  `role` enum('Super Admin','Admin','Editor','SEO Manager','Content Writer','User') NOT NULL DEFAULT 'User',
+  `profile_image` varchar(255) DEFAULT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1=Active, 0=Inactive',
+  `last_login` datetime DEFAULT NULL,
+  `last_login_ip` varchar(45) DEFAULT NULL,
+  `remember_token` varchar(255) DEFAULT NULL,
+  `reset_token` varchar(255) DEFAULT NULL,
+  `reset_token_expiry` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-('Building a Successful E-commerce Platform',
- 'building-a-successful-e-commerce-platform',
- 'Learn the essential steps to create a profitable online store. From choosing the right platform to optimizing user experience...',
- '<p class="lead">Creating a successful e-commerce platform requires careful planning, the right technology stack, and a focus on user experience.</p><h3 class="fw-bold mt-4 mb-3">Choose the Right Platform</h3><p>Selecting the right e-commerce platform is crucial. Options like Shopify, WooCommerce, Magento, and custom solutions each have their advantages.</p><h3 class="fw-bold mt-4 mb-3">User Experience is King</h3><p>Your website should be intuitive, fast, and mobile-responsive. Implement clear navigation, high-quality product images, detailed descriptions, and an easy checkout process.</p>',
- 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&h=600&q=80',
- 'Web Development',
- 'Admin',
- 'published',
- 'ecommerce, web development, online store',
- 89,
- '2025-12-03 14:30:00'),
+--
+-- Indexes for dumped tables
+--
 
-('Why Your Business Needs a Modern Website',
- 'why-your-business-needs-a-modern-website',
- 'Explore how a modern, responsive website can transform your business and attract more customers in today''s digital age...',
- '<p class="lead">In today''s digital-first world, your website is often the first interaction potential customers have with your business.</p><h3 class="fw-bold mt-4 mb-3">First Impressions Matter</h3><p>Research shows that users form an opinion about your website in just 0.05 seconds. A modern, professional website builds credibility and trust instantly.</p><h3 class="fw-bold mt-4 mb-3">Mobile Responsiveness is Critical</h3><p>Over 60% of web traffic now comes from mobile devices. A modern website must provide an excellent experience across all screen sizes.</p>',
- 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&h=600&q=80',
- 'Web Development',
- 'Admin',
- 'published',
- 'website, responsive design, business',
- 124,
- '2025-12-01 09:15:00');
+--
+-- Indexes for table `blog_post`
+--
+ALTER TABLE `blog_post`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `slug` (`slug`),
+  ADD KEY `idx_blog_post_status` (`status`);
 
--- Create job_applications table
-CREATE TABLE IF NOT EXISTS job_applications (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    full_name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) NOT NULL,
-    phone VARCHAR(20) NOT NULL,
-    position VARCHAR(255) NOT NULL,
-    experience INT NOT NULL,
-    portfolio VARCHAR(500),
-    cover_letter TEXT NOT NULL,
-    resume_path VARCHAR(500) NOT NULL,
-    status ENUM('pending', 'reviewing', 'accepted', 'rejected') DEFAULT 'pending',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_email (email),
-    INDEX idx_position (position),
-    INDEX idx_status (status),
-    INDEX idx_created_at (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+--
+-- Indexes for table `blog_posts`
+--
+ALTER TABLE `blog_posts`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `contact_form`
+--
+ALTER TABLE `contact_form`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `hotels`
+--
+ALTER TABLE `hotels`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `job_applications`
+--
+ALTER TABLE `job_applications`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `locations`
+--
+ALTER TABLE `locations`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `slug` (`slug`);
+
+--
+-- Indexes for table `locations_application`
+--
+ALTER TABLE `locations_application`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `slug` (`slug`);
+
+--
+-- Indexes for table `quotes`
+--
+ALTER TABLE `quotes`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_email` (`email`),
+  ADD KEY `idx_status` (`status`),
+  ADD KEY `idx_created_at` (`created_at`),
+  ADD KEY `idx_lead_category` (`lead_category`);
+
+--
+-- Indexes for table `users`
+--
+ALTER TABLE `users`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `username` (`username`),
+  ADD UNIQUE KEY `email` (`email`);
+
+--
+-- AUTO_INCREMENT for dumped tables
+--
+
+--
+-- AUTO_INCREMENT for table `blog_post`
+--
+ALTER TABLE `blog_post`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `blog_posts`
+--
+ALTER TABLE `blog_posts`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `contact_form`
+--
+ALTER TABLE `contact_form`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `hotels`
+--
+ALTER TABLE `hotels`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `job_applications`
+--
+ALTER TABLE `job_applications`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `locations`
+--
+ALTER TABLE `locations`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `locations_application`
+--
+ALTER TABLE `locations_application`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `quotes`
+--
+ALTER TABLE `quotes`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `users`
+--
+ALTER TABLE `users`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+COMMIT;
+
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
