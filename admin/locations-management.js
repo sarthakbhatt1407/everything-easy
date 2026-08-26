@@ -163,11 +163,6 @@ function bindEvents() {
       return;
     }
 
-    if (action === 'edit' && !Number.isNaN(locationId)) {
-      await openEditModal(locationId);
-      return;
-    }
-
     if (action === 'delete' && !Number.isNaN(locationId)) {
       openDeleteModal(locationId, actionButton.dataset.name || 'this location');
       return;
@@ -382,9 +377,9 @@ function renderLocationsTable(locations, pagination) {
               <button class="btn-action btn-view" type="button" data-action="view" data-id="${location.id}" title="View">
                 <i class="fas fa-eye"></i>
               </button>
-              <button class="btn-action btn-edit" type="button" data-action="edit" data-id="${location.id}" title="Edit">
+              <a class="btn-action btn-edit" href="location-editor.php?id=${location.id}" title="Edit Full Location">
                 <i class="fas fa-edit"></i>
-              </button>
+              </a>
               <button class="btn-action btn-delete" type="button" data-action="delete" data-id="${location.id}" data-name="${escapeHtmlAttribute(location.location_name || 'this location')}" title="Delete">
                 <i class="fas fa-trash"></i>
               </button>
@@ -545,22 +540,6 @@ function prepareCreateForm() {
   updateSlugPreview();
 }
 
-async function openEditModal(locationId) {
-  clearFormAlert();
-  elements.locationForm.classList.remove('was-validated');
-
-  try {
-    const location = await fetchLocation(locationId);
-    pageState.formMode = 'update';
-    elements.locationFormModalLabel.textContent = 'Edit Location';
-    elements.locationFormSubmitBtn.innerHTML = '<i class="fas fa-save me-2"></i><span>Update Location</span>';
-    populateLocationForm(location);
-    pageState.locationFormModal.show();
-  } catch (error) {
-    showPageAlert(error.message || 'Unable to load this location.', 'danger');
-  }
-}
-
 async function openViewModal(locationId) {
   elements.viewLocationModalBody.innerHTML = `
     <div class="text-center py-4 text-muted">
@@ -584,19 +563,6 @@ async function openViewModal(locationId) {
       </div>
     `;
   }
-}
-
-function populateLocationForm(location) {
-  elements.locationIdInput.value = location.id || '';
-  elements.locationNameInput.value = location.location_name || '';
-  elements.cityNameInput.value = location.city_name || '';
-  elements.stateNameInput.value = location.state || '';
-  elements.countryInput.value = location.country || 'India';
-  elements.serviceTypeInput.value = location.service_type || '';
-  elements.statusInput.value = String(location.status ?? '1');
-  elements.metaTitleInput.value = location.meta_title || '';
-  elements.metaDescriptionInput.value = location.meta_description || '';
-  updateSlugPreview();
 }
 
 function renderViewModal(location) {

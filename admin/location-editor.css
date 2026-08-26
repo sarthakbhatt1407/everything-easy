@@ -1,0 +1,257 @@
+.location-editor-dashboard {
+    padding-bottom: 40px;
+}
+
+#editorAlert {
+    margin-bottom: 20px;
+}
+
+.editor-hero {
+    padding: 28px 32px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+}
+
+.editor-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(130deg, rgba(11, 105, 199, 0.05), rgba(14, 165, 233, 0.08));
+    pointer-events: none;
+}
+
+.editor-hero-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+}
+
+.editor-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: #5f6f85;
+    font-size: 13px;
+}
+
+.editor-breadcrumbs a {
+    color: var(--primary-color);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.editor-page-title {
+    margin: 0;
+    color: #132238;
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.editor-page-subtitle {
+    margin: 10px 0 0;
+    color: #66758d;
+    font-size: 15px;
+    max-width: 720px;
+}
+
+.editor-page-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.editor-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4f82;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.editor-meta-chip code {
+    margin: 0;
+    color: #0b69c7;
+}
+
+.editor-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.editor-empty-state {
+    padding: 16px;
+}
+
+.table-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 38px 16px;
+}
+
+.table-state h6 {
+    margin: 0;
+    color: #1d2b42;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.table-state p {
+    margin: 0;
+    max-width: 360px;
+    color: #66758d;
+    font-size: 14px;
+}
+
+.table-state-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+    background: #eef6ff;
+    color: var(--primary-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+.error-state-icon {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.editor-section {
+    overflow: hidden;
+}
+
+.editor-section + .editor-section {
+    margin-top: 24px;
+}
+
+.editor-section-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--surface-border);
+    background: rgba(248, 251, 255, 0.85);
+}
+
+.editor-section-header h5 {
+    margin: 0;
+    color: #1d2b42;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.editor-section-header p {
+    margin: 8px 0 0;
+    color: #6a7a91;
+    font-size: 14px;
+}
+
+.editor-section-body {
+    padding: 24px;
+}
+
+.code-friendly-textarea {
+    min-height: 180px;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.editor-record-meta {
+    margin-top: 22px;
+    display: grid;
+    gap: 12px;
+}
+
+.editor-record-item {
+    padding: 14px 16px;
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    background: #fbfdff;
+}
+
+.editor-record-label {
+    display: block;
+    margin-bottom: 6px;
+    color: #718096;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.editor-record-item strong {
+    color: #1d2b42;
+    font-size: 14px;
+    word-break: break-word;
+}
+
+.editor-footer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 24px 0 0;
+}
+
+@media (max-width: 992px) {
+    .editor-hero-content {
+        flex-direction: column;
+    }
+
+    .editor-hero-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 768px) {
+    .editor-hero {
+        padding: 22px 20px;
+    }
+
+    .editor-page-title {
+        font-size: 26px;
+    }
+
+    .editor-section-header,
+    .editor-section-body {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .editor-footer-actions {
+        flex-direction: column;
+    }
+
+    .editor-footer-actions .btn {
+        width: 100%;
+    }
+}
+
+@media (max-width: 576px) {
+    .editor-page-meta {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .editor-meta-chip {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
