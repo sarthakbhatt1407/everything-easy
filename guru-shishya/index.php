@@ -5,6 +5,9 @@ session_start();
 
 require_once __DIR__ . '/../backend/config.php';
 
+$gsStyleVersion = is_file(__DIR__ . '/style.css') ? (string) filemtime(__DIR__ . '/style.css') : '1';
+$gsScriptVersion = is_file(__DIR__ . '/script.js') ? (string) filemtime(__DIR__ . '/script.js') : '1';
+
 header('X-Robots-Tag: noindex, nofollow, noarchive', true);
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
@@ -117,7 +120,7 @@ function gsHandlePrintView(): void
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="robots" content="noindex, nofollow, noarchive">
         <title><?php echo gsEscape($pageTitle); ?></title>
-        <link rel="stylesheet" href="style.css">
+        <link rel="stylesheet" href="style.css?v=<?php echo gsEscape($gsStyleVersion); ?>">
     </head>
     <body class="gs-print-page">
         <div class="gs-print-toolbar">
@@ -872,7 +875,7 @@ function gsRenderPrintError(string $message): void
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="robots" content="noindex, nofollow, noarchive">
         <title>Print Unavailable</title>
-        <link rel="stylesheet" href="style.css">
+        <link rel="stylesheet" href="style.css?v=<?php echo gsEscape($gsStyleVersion); ?>">
     </head>
     <body class="gs-print-page">
         <main class="gs-print-sheet">
@@ -936,7 +939,7 @@ function gsGetIndianStates(): array
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow, noarchive">
     <title>Guru–Shishya Raksha Bandhan Address Collection</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=<?php echo gsEscape($gsStyleVersion); ?>">
 </head>
 <body class="gs-app-page">
     <div class="gs-page-shell">
@@ -1203,6 +1206,6 @@ function gsGetIndianStates(): array
     <script>
         window.GS_APP_CONFIG = <?php echo json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
-    <script src="script.js"></script>
+    <script src="script.js?v=<?php echo gsEscape($gsScriptVersion); ?>"></script>
 </body>
 </html>

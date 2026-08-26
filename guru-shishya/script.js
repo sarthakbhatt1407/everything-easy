@@ -810,8 +810,15 @@
         };
 
         if (settings.body) {
-            fetchOptions.headers['Content-Type'] = 'application/json';
-            fetchOptions.body = JSON.stringify(settings.body);
+            const payload = new URLSearchParams();
+            Object.keys(settings.body).forEach(function (key) {
+                const value = settings.body[key];
+                if (value !== null && typeof value !== 'undefined') {
+                    payload.append(key, String(value));
+                }
+            });
+            fetchOptions.headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+            fetchOptions.body = payload.toString();
         }
 
         const response = await fetch(url.toString(), fetchOptions);
