@@ -22,10 +22,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 function handleLocationApiRequest($config = []) {
     $table = isset($config['table']) ? (string) $config['table'] : 'locations';
     $defaultCountry = isset($config['default_country']) ? (string) $config['default_country'] : 'India';
+    $createTableLike = isset($config['create_table_like']) ? (string) $config['create_table_like'] : '';
     $locationFields = getLocationFieldDefinitions($defaultCountry);
 
     try {
         $conn = getDBConnection();
+        ensureLocationTableExists($conn, $table, $createTableLike);
         $locationColumns = getLocationColumns($conn, $table);
         $supportedFields = filterSupportedLocationFields($locationFields, $locationColumns);
 
@@ -615,6 +617,29 @@ function deleteLocation($conn, $id, $table) {
     sendJSONResponse(false, 'Location not found');
 }
 
+function ensureLocationTableExists($conn, $table, $createTableLike = '') {
+    if (locationTableExists($conn, $table)) {
+        return;
+    }
+
+    if ($createTableLike === '') {
+        throw new RuntimeException('Required locations table is missing.');
+    }
+
+    if (!locationTableExists($conn, $createTableLike)) {
+        throw new RuntimeException('Template locations table is missing.');
+    }
+
+    $tableSql = quoteLocationTable($table);
+    $templateTableSql = quoteLocationTable($createTableLike);
+
+    // Bootstrap the dataset from an existing locations table when migrations have not run yet.
+    if ($conn->query('CREATE TABLE IF NOT EXISTS ' . $tableSql . ' LIKE ' . $templateTableSql) === false) {
+        logError('Create missing locations table error: ' . $conn->error);
+        throw new RuntimeException('Unable to create missing locations table.');
+    }
+}
+
 function getLocationColumns($conn, $table) {
     $tableSql = quoteLocationTable($table);
     $result = $conn->query('SHOW COLUMNS FROM ' . $tableSql);
@@ -690,4 +715,17 @@ function quoteLocationTable($table) {
     }
 
     return '`' . $table . '`';
+}
+
+function locationTableExists($conn, $table) {
+    $table = trim((string) $table);
+    quoteLocationTable($table);
+
+    $result = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($table) . "'");
+    if ($result === false) {
+        logError('Show tables query error: ' . $conn->error);
+        throw new RuntimeException('Unable to inspect locations tables.');
+    }
+
+    return $result->num_rows > 0;
 }
