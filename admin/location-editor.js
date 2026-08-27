@@ -1,4 +1,13 @@
-const LOCATION_EDITOR_API_URL = '../api/locations-api.php';
+const LOCATION_EDITOR_CONFIG = Object.assign(
+  {
+    apiUrl: '../api/locations-api.php',
+    defaultCountry: 'India',
+  },
+  window.LOCATION_EDITOR_CONFIG || {}
+);
+
+const LOCATION_EDITOR_API_URL = LOCATION_EDITOR_CONFIG.apiUrl;
+const LOCATION_EDITOR_DEFAULT_COUNTRY = LOCATION_EDITOR_CONFIG.defaultCountry;
 
 const editorState = {
   locationId: Number(window.LOCATION_EDITOR_ID || 0),
@@ -194,7 +203,7 @@ async function saveLocationRecord() {
     location_name: valueOf('location_name'),
     city_name: valueOf('city_name'),
     state: valueOf('state'),
-    country: valueOf('country') || 'India',
+    country: valueOf('country') || LOCATION_EDITOR_DEFAULT_COUNTRY,
     postal_code: valueOf('postal_code'),
     latitude: valueOf('latitude'),
     longitude: valueOf('longitude'),

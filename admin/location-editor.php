@@ -1,12 +1,51 @@
 <?php
 $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
+$requestedDataset = isset($_GET['dataset']) ? trim((string) $_GET['dataset']) : 'india';
+$editorPageConfigs = [
+    'india' => [
+        'document_title' => 'India Location Editor - Admin Dashboard',
+        'breadcrumb_label' => 'India Locations',
+        'back_url' => 'locations-management.php',
+        'back_label' => 'Back to India Locations',
+        'api_url' => '../api/locations-api.php',
+        'default_country' => 'India',
+        'table_name' => 'locations',
+        'area_served_placeholder' => 'e.g. Dehradun, Uttarakhand, North India',
+        'empty_state_copy' => 'Open this page from the India Locations table to edit a specific location record.',
+    ],
+    'other-countries' => [
+        'document_title' => 'Other Countries Location Editor - Admin Dashboard',
+        'breadcrumb_label' => 'Other Countries Locations',
+        'back_url' => 'other-countries.php',
+        'back_label' => 'Back to Other Countries',
+        'api_url' => '../api/other-country-locations-api.php',
+        'default_country' => 'United States',
+        'table_name' => 'other_country_locations',
+        'area_served_placeholder' => 'e.g. Los Angeles, California, United States',
+        'empty_state_copy' => 'Open this page from the Other Countries Locations table to edit a specific location record.',
+    ],
+];
+
+$editorDataset = array_key_exists($requestedDataset, $editorPageConfigs) ? $requestedDataset : 'india';
+$editorPageConfig = $editorPageConfigs[$editorDataset];
+
+if (!function_exists('eeAdminEscape')) {
+    function eeAdminEscape($value) {
+        return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    }
+}
+
+$locationEditorScriptConfig = [
+    'apiUrl' => $editorPageConfig['api_url'],
+    'defaultCountry' => $editorPageConfig['default_country'],
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Location - Admin Dashboard</title>
+    <title><?php echo eeAdminEscape($editorPageConfig['document_title']); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -15,6 +54,7 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
 
     <script>
         window.LOCATION_EDITOR_ID = <?php echo json_encode($locationId); ?>;
+        window.LOCATION_EDITOR_CONFIG = <?php echo json_encode($locationEditorScriptConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
 
         (function guardAdminSession() {
             const SESSION_KEY = 'admin_logged_in';
@@ -66,11 +106,23 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                     <span>Job Applications</span>
                 </a>
             </li>
-            <li class="active">
-                <a href="locations-management.php">
+            <li class="sidebar-menu-group active">
+                <div class="sidebar-group-label">
                     <i class="fas fa-map-marker-alt"></i>
-                    <span>Service Locations</span>
-                </a>
+                    <span>Locations</span>
+                </div>
+                <ul class="sidebar-submenu">
+                    <li<?php echo $editorDataset === 'india' ? ' class="active"' : ''; ?>>
+                        <a href="locations-management.php">
+                            <span>India</span>
+                        </a>
+                    </li>
+                    <li<?php echo $editorDataset === 'other-countries' ? ' class="active"' : ''; ?>>
+                        <a href="other-countries.php">
+                            <span>Other Countries</span>
+                        </a>
+                    </li>
+                </ul>
             </li>
             <li>
                 <a href="#" data-bs-toggle="modal" data-bs-target="#logoutModal">
@@ -87,7 +139,7 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                 <button class="toggle-btn" id="toggleSidebar" type="button" aria-label="Toggle navigation">
                     <i class="fas fa-bars"></i>
                 </button>
-                <h4 class="page-title">Location Editor</h4>
+                <h4 class="page-title"><?php echo eeAdminEscape($editorPageConfig['breadcrumb_label']); ?> Editor</h4>
             </div>
             <div class="topnav-right">
                 <div class="admin-profile">
@@ -107,20 +159,20 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                 <div class="editor-hero-content">
                     <div>
                         <div class="editor-breadcrumbs">
-                            <a href="locations-management.php">Locations Management</a>
+                            <a href="<?php echo eeAdminEscape($editorPageConfig['back_url']); ?>"><?php echo eeAdminEscape($editorPageConfig['breadcrumb_label']); ?></a>
                             <span>/</span>
                             <span>Full Editor</span>
                         </div>
                         <h1 class="editor-page-title" id="editorPageTitle">Edit Location</h1>
-                        <p class="editor-page-subtitle">Update every location page attribute from the `locations` table in one place.</p>
+                        <p class="editor-page-subtitle">Update every location page attribute from the <code><?php echo eeAdminEscape($editorPageConfig['table_name']); ?></code> table in one place.</p>
                         <div class="editor-page-meta">
                             <span class="editor-meta-chip"><i class="fas fa-hashtag"></i><span id="editorRecordId">Record #--</span></span>
                             <span class="editor-meta-chip"><i class="fas fa-link"></i><code id="editorSlugPreview">-</code></span>
                         </div>
                     </div>
                     <div class="editor-hero-actions">
-                        <a href="locations-management.php" class="btn btn-outline-primary">
-                            <i class="fas fa-arrow-left me-2"></i>Back to Locations
+                        <a href="<?php echo eeAdminEscape($editorPageConfig['back_url']); ?>" class="btn btn-outline-primary">
+                            <i class="fas fa-arrow-left me-2"></i><?php echo eeAdminEscape($editorPageConfig['back_label']); ?>
                         </a>
                         <button class="btn btn-primary" type="submit" form="locationEditorForm" data-save-location-button>
                             <i class="fas fa-save me-2"></i>Save Changes
@@ -135,8 +187,8 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                         <i class="fas fa-map-location-dot"></i>
                     </div>
                     <h6>No location selected</h6>
-                    <p>Open this page from the Locations Management table to edit a specific location record.</p>
-                    <a href="locations-management.php" class="btn btn-outline-primary">Go Back</a>
+                    <p><?php echo eeAdminEscape($editorPageConfig['empty_state_copy']); ?></p>
+                    <a href="<?php echo eeAdminEscape($editorPageConfig['back_url']); ?>" class="btn btn-outline-primary">Go Back</a>
                 </div>
             </div>
 
@@ -201,7 +253,7 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label" for="areaServedInput">Area Served</label>
-                                        <input class="form-control" id="areaServedInput" type="text" placeholder="e.g. Dehradun, Uttarakhand, North India">
+                                        <input class="form-control" id="areaServedInput" type="text" placeholder="<?php echo eeAdminEscape($editorPageConfig['area_served_placeholder']); ?>">
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label" for="shortDescriptionInput">Short Description</label>
@@ -394,7 +446,7 @@ $locationId = isset($_GET['id']) ? max(0, intval($_GET['id'])) : 0;
                 </div>
 
                 <div class="editor-footer-actions">
-                    <a href="locations-management.php" class="btn btn-secondary">Cancel</a>
+                    <a href="<?php echo eeAdminEscape($editorPageConfig['back_url']); ?>" class="btn btn-secondary">Cancel</a>
                     <button class="btn btn-primary" type="submit" data-save-location-button>
                         <i class="fas fa-save me-2"></i>Save Changes
                     </button>

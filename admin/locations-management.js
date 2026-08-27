@@ -1,4 +1,15 @@
-const LOCATIONS_API_URL = '../api/locations-api.php';
+const LOCATIONS_PAGE_CONFIG = Object.assign(
+  {
+    apiUrl: '../api/locations-api.php',
+    editorPageUrl: 'location-editor.php',
+    defaultCountry: 'India',
+  },
+  window.LOCATIONS_PAGE_CONFIG || {}
+);
+
+const LOCATIONS_API_URL = LOCATIONS_PAGE_CONFIG.apiUrl;
+const LOCATION_EDITOR_PAGE_URL = LOCATIONS_PAGE_CONFIG.editorPageUrl;
+const DEFAULT_LOCATION_COUNTRY = LOCATIONS_PAGE_CONFIG.defaultCountry;
 const SEARCH_DEBOUNCE_MS = 400;
 
 const pageState = {
@@ -377,7 +388,7 @@ function renderLocationsTable(locations, pagination) {
               <button class="btn-action btn-view" type="button" data-action="view" data-id="${location.id}" title="View">
                 <i class="fas fa-eye"></i>
               </button>
-              <a class="btn-action btn-edit" href="location-editor.php?id=${location.id}" title="Edit Full Location">
+              <a class="btn-action btn-edit" href="${escapeHtmlAttribute(buildLocationEditorUrl(location.id))}" title="Edit Full Location">
                 <i class="fas fa-edit"></i>
               </a>
               <button class="btn-action btn-delete" type="button" data-action="delete" data-id="${location.id}" data-name="${escapeHtmlAttribute(location.location_name || 'this location')}" title="Delete">
@@ -532,7 +543,7 @@ function prepareCreateForm() {
   elements.locationForm.classList.remove('was-validated');
   clearFormAlert();
   elements.locationIdInput.value = '';
-  elements.countryInput.value = 'India';
+  elements.countryInput.value = DEFAULT_LOCATION_COUNTRY;
   elements.statusInput.value = '1';
   elements.serviceTypeInput.value = '';
   elements.locationFormModalLabel.textContent = 'Add Location';
@@ -570,7 +581,7 @@ function renderViewModal(location) {
     { label: 'Location Name', value: location.location_name || '-' },
     { label: 'City', value: location.city_name || '-' },
     { label: 'State', value: location.state || '-' },
-    { label: 'Country', value: location.country || 'India' },
+    { label: 'Country', value: location.country || DEFAULT_LOCATION_COUNTRY },
     { label: 'Slug', value: `<code>${escapeHtml(location.slug || '-')}</code>`, raw: true },
     { label: 'Service Type', value: formatServiceType(location.service_type) },
     { label: 'Status', value: Number(location.status) === 1 ? 'Active' : 'Inactive' },
@@ -609,7 +620,7 @@ async function submitLocationForm() {
     location_name: elements.locationNameInput.value.trim(),
     city_name: elements.cityNameInput.value.trim(),
     state: elements.stateNameInput.value.trim(),
-    country: elements.countryInput.value.trim() || 'India',
+    country: elements.countryInput.value.trim() || DEFAULT_LOCATION_COUNTRY,
     service_type: elements.serviceTypeInput.value,
     status: Number.parseInt(elements.statusInput.value, 10) || 0,
     meta_title: elements.metaTitleInput.value.trim(),
@@ -724,6 +735,11 @@ function syncFiltersFromControls() {
 function updateSlugPreview() {
   const rawName = elements.locationNameInput.value.trim();
   elements.slugPreview.textContent = rawName ? slugify(rawName) : '-';
+}
+
+function buildLocationEditorUrl(locationId) {
+  const separator = LOCATION_EDITOR_PAGE_URL.includes('?') ? '&' : '?';
+  return `${LOCATION_EDITOR_PAGE_URL}${separator}id=${encodeURIComponent(locationId)}`;
 }
 
 function setFormSubmitting(isSubmitting) {

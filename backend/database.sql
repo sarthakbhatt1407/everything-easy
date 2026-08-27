@@ -184,6 +184,51 @@ CREATE TABLE `locations` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `other_country_locations`
+--
+
+CREATE TABLE `other_country_locations` (
+  `id` int(11) NOT NULL,
+  `location_name` varchar(255) NOT NULL,
+  `city_name` varchar(255) NOT NULL,
+  `state` varchar(255) NOT NULL,
+  `country` varchar(100) NOT NULL,
+  `postal_code` varchar(20) DEFAULT NULL,
+  `latitude` decimal(10,8) DEFAULT NULL,
+  `longitude` decimal(11,8) DEFAULT NULL,
+  `slug` varchar(255) NOT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` text DEFAULT NULL,
+  `meta_keyword` text DEFAULT NULL,
+  `h1_title` varchar(255) DEFAULT NULL,
+  `page_title` varchar(255) DEFAULT NULL,
+  `short_description` text DEFAULT NULL,
+  `content` longtext DEFAULT NULL,
+  `og_title` varchar(255) DEFAULT NULL,
+  `og_description` text DEFAULT NULL,
+  `og_image` varchar(255) DEFAULT NULL,
+  `canonical_url` varchar(255) DEFAULT NULL,
+  `robots` varchar(100) NOT NULL DEFAULT 'index, follow',
+  `schema_type` varchar(100) DEFAULT NULL,
+  `schema_json` longtext DEFAULT NULL,
+  `faq_json` longtext DEFAULT NULL,
+  `area_served` varchar(255) DEFAULT NULL,
+  `image` varchar(255) DEFAULT NULL,
+  `image_alt` varchar(255) DEFAULT NULL,
+  `banner_image` varchar(255) DEFAULT NULL,
+  `review_rating` decimal(2,1) DEFAULT NULL,
+  `review_count` int(11) DEFAULT 0,
+  `priority` decimal(2,1) NOT NULL DEFAULT 0.8,
+  `changefreq` varchar(20) NOT NULL DEFAULT 'monthly',
+  `lastmod` datetime DEFAULT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `locations_application`
 --
 
@@ -296,6 +341,13 @@ ALTER TABLE `locations`
   ADD UNIQUE KEY `slug` (`slug`);
 
 --
+-- Indexes for table `other_country_locations`
+--
+ALTER TABLE `other_country_locations`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `slug` (`slug`);
+
+--
 -- Indexes for table `locations_application`
 --
 ALTER TABLE `locations_application`
@@ -358,6 +410,12 @@ ALTER TABLE `job_applications`
 -- AUTO_INCREMENT for table `locations`
 --
 ALTER TABLE `locations`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `other_country_locations`
+--
+ALTER TABLE `other_country_locations`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --

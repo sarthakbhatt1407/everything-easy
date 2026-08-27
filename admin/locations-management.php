@@ -1,14 +1,49 @@
+<?php
+$pageConfig = array_merge([
+    'document_title' => 'India Locations - Admin Dashboard',
+    'page_title' => 'India Locations',
+    'hero_eyebrow' => 'Admin Directory',
+    'hero_heading' => 'India Locations',
+    'hero_subtitle' => 'Manage states, cities and location records efficiently.',
+    'api_url' => '../api/locations-api.php',
+    'editor_page_url' => 'location-editor.php',
+    'default_country' => 'India',
+    'location_placeholder' => 'e.g. Dehradun Web Development',
+    'city_placeholder' => 'e.g. Dehradun',
+    'state_placeholder' => 'e.g. Uttarakhand',
+], isset($pageConfig) && is_array($pageConfig) ? $pageConfig : []);
+
+$activeLocationSection = isset($activeLocationSection) && $activeLocationSection === 'other-countries'
+    ? 'other-countries'
+    : 'india';
+
+if (!function_exists('eeAdminEscape')) {
+    function eeAdminEscape($value) {
+        return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    }
+}
+
+$locationPageScriptConfig = [
+    'apiUrl' => $pageConfig['api_url'],
+    'editorPageUrl' => $pageConfig['editor_page_url'],
+    'defaultCountry' => $pageConfig['default_country'],
+];
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Locations Management - Admin Dashboard</title>
+    <title><?php echo eeAdminEscape($pageConfig['document_title']); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="admin-style.css">
     <link rel="stylesheet" href="locations-management.css">
+
+    <script>
+        window.LOCATIONS_PAGE_CONFIG = <?php echo json_encode($locationPageScriptConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
+    </script>
 
     <script>
         (function guardAdminSession() {
@@ -61,11 +96,23 @@
                     <span>Job Applications</span>
                 </a>
             </li>
-            <li class="active">
-                <a href="locations-management.php">
+            <li class="sidebar-menu-group active">
+                <div class="sidebar-group-label">
                     <i class="fas fa-map-marker-alt"></i>
-                    <span>Service Locations</span>
-                </a>
+                    <span>Locations</span>
+                </div>
+                <ul class="sidebar-submenu">
+                    <li<?php echo $activeLocationSection === 'india' ? ' class="active"' : ''; ?>>
+                        <a href="locations-management.php">
+                            <span>India</span>
+                        </a>
+                    </li>
+                    <li<?php echo $activeLocationSection === 'other-countries' ? ' class="active"' : ''; ?>>
+                        <a href="other-countries.php">
+                            <span>Other Countries</span>
+                        </a>
+                    </li>
+                </ul>
             </li>
             <li>
                 <a href="#" data-bs-toggle="modal" data-bs-target="#logoutModal">
@@ -82,7 +129,7 @@
                 <button class="toggle-btn" id="toggleSidebar" type="button" aria-label="Toggle navigation">
                     <i class="fas fa-bars"></i>
                 </button>
-                <h4 class="page-title">Locations Management</h4>
+                <h4 class="page-title"><?php echo eeAdminEscape($pageConfig['page_title']); ?></h4>
             </div>
             <div class="topnav-right">
                 <div class="admin-profile">
@@ -101,9 +148,9 @@
             <section class="content-card locations-hero mb-4">
                 <div class="locations-hero-content">
                     <div>
-                        <p class="locations-eyebrow">Admin Directory</p>
-                        <h1 class="locations-page-heading">Locations Management</h1>
-                        <p class="locations-page-subtitle">Manage states, cities and location records efficiently.</p>
+                        <p class="locations-eyebrow"><?php echo eeAdminEscape($pageConfig['hero_eyebrow']); ?></p>
+                        <h1 class="locations-page-heading"><?php echo eeAdminEscape($pageConfig['hero_heading']); ?></h1>
+                        <p class="locations-page-subtitle"><?php echo eeAdminEscape($pageConfig['hero_subtitle']); ?></p>
                     </div>
                     <button class="btn btn-primary" type="button" id="addLocationBtn" data-bs-toggle="modal" data-bs-target="#locationFormModal">
                         <i class="fas fa-plus me-2"></i>Add Location
@@ -240,22 +287,22 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label" for="locationNameInput">Location Name *</label>
-                                <input class="form-control" id="locationNameInput" name="location_name" type="text" placeholder="e.g. Dehradun Web Development" required>
+                                <input class="form-control" id="locationNameInput" name="location_name" type="text" placeholder="<?php echo eeAdminEscape($pageConfig['location_placeholder']); ?>" required>
                                 <div class="invalid-feedback">Please enter a location name.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="cityNameInput">City Name *</label>
-                                <input class="form-control" id="cityNameInput" name="city_name" type="text" placeholder="e.g. Dehradun" required>
+                                <input class="form-control" id="cityNameInput" name="city_name" type="text" placeholder="<?php echo eeAdminEscape($pageConfig['city_placeholder']); ?>" required>
                                 <div class="invalid-feedback">Please enter a city.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="stateNameInput">State *</label>
-                                <input class="form-control" id="stateNameInput" name="state" type="text" placeholder="e.g. Uttarakhand" required>
+                                <input class="form-control" id="stateNameInput" name="state" type="text" placeholder="<?php echo eeAdminEscape($pageConfig['state_placeholder']); ?>" required>
                                 <div class="invalid-feedback">Please enter a state.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="countryInput">Country *</label>
-                                <input class="form-control" id="countryInput" name="country" type="text" value="India" required>
+                                <input class="form-control" id="countryInput" name="country" type="text" value="<?php echo eeAdminEscape($pageConfig['default_country']); ?>" required>
                                 <div class="invalid-feedback">Please enter a country.</div>
                             </div>
                             <div class="col-md-6">

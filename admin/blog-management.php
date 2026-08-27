@@ -324,11 +324,23 @@ function generateSlug($title) {
                     <span>Job Applications</span>
                 </a>
             </li>
-            <li>
-                <a href="locations-management.php">
+            <li class="sidebar-menu-group">
+                <div class="sidebar-group-label">
                     <i class="fas fa-map-marker-alt"></i>
-                    <span>Service Locations</span>
-                </a>
+                    <span>Locations</span>
+                </div>
+                <ul class="sidebar-submenu">
+                    <li>
+                        <a href="locations-management.php">
+                            <span>India</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="other-countries.php">
+                            <span>Other Countries</span>
+                        </a>
+                    </li>
+                </ul>
             </li>
             <li>
                 <a href="#" id="logoutBtn">
