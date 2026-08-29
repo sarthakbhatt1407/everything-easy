@@ -2,20 +2,7 @@
 $slug = isset($_GET['slug']) ? trim((string) $_GET['slug']) : '';
 
 if ($slug !== '') {
-  $locationPageConfig = [
-    'table' => 'other_country_locations',
-    'fallback_url' => '/country',
-    'detail_base_url' => 'https://everythingeasy.in/country',
-    'listing_link_url' => '/country',
-    'listing_link_label' => 'Other Countries Web',
-    'schema_country_code' => 'US',
-    'schema_area_served' => 'US',
-    'default_og_image' => 'https://everythingeasy.in/images/website_development.jpg',
-    'default_twitter_image' => 'https://everythingeasy.in/images/website_development.webp',
-  ];
-  $currentNavSection = 'services';
-
-  require dirname(__DIR__) . '/it-services.php';
+  header('Location: /country/' . rawurlencode($slug));
   exit();
 }
 
@@ -28,41 +15,143 @@ if (!function_exists('eeCountryEscape')) {
   }
 }
 
-$currentNavSection = 'services';
-$conn = getDBConnection();
-$result = mysqli_query(
-  $conn,
-  "SELECT location_name, city_name, state, country, slug, meta_title
-   FROM other_country_locations
-   WHERE status = 1
-   ORDER BY COALESCE(NULLIF(country, ''), state) ASC, city_name ASC, location_name ASC"
-);
+if (!function_exists('eeCountryBuildPageUrl')) {
+  function eeCountryBuildPageUrl($page, $searchTerm = '')
+  {
+    $params = [];
 
-if ($result === false) {
-  logError('Country listing query error: ' . $conn->error);
-  $locationsByRegion = [];
-} else {
-  $locationsByRegion = [];
-  while ($row = mysqli_fetch_assoc($result)) {
-    $regionLabel = trim((string) $row['country']) !== '' ? trim((string) $row['country']) : trim((string) $row['state']);
-    if ($regionLabel === '') {
-      $regionLabel = 'Other Locations';
+    if ($searchTerm !== '') {
+      $params['q'] = $searchTerm;
     }
 
-    if (!isset($locationsByRegion[$regionLabel])) {
-      $locationsByRegion[$regionLabel] = [];
+    if ((int) $page > 1) {
+      $params['page'] = (int) $page;
     }
 
-    $locationsByRegion[$regionLabel][] = $row;
+    return '/country' . (empty($params) ? '' : '?' . http_build_query($params));
   }
 }
 
+$currentNavSection = 'services';
+$conn = getDBConnection();
+$searchTerm = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
+$searchTerm = substr($searchTerm, 0, 120);
+$currentPage = isset($_GET['page']) ? (int) $_GET['page'] : 1;
+$currentPage = max(1, $currentPage);
+$perPage = 36;
+$locationsByRegion = [];
+$pageLocationCount = 0;
 $totalLocations = 0;
-foreach ($locationsByRegion as $locations) {
-  $totalLocations += count($locations);
+$totalRegions = 0;
+$totalPages = 1;
+$isSearchActive = $searchTerm !== '';
+$filterSql = 'WHERE status = 1';
+$filterTypes = '';
+$filterParams = [];
+
+if ($isSearchActive) {
+  $searchLike = '%' . $searchTerm . '%';
+  $filterSql .= " AND (
+    location_name LIKE ?
+    OR city_name LIKE ?
+    OR state LIKE ?
+    OR country LIKE ?
+    OR meta_title LIKE ?
+    OR slug LIKE ?
+  )";
+  $filterTypes = 'ssssss';
+  $filterParams = [$searchLike, $searchLike, $searchLike, $searchLike, $searchLike, $searchLike];
 }
 
-$totalRegions = count($locationsByRegion);
+$countSql = "SELECT COUNT(*) AS total FROM other_country_locations {$filterSql}";
+$countStmt = $conn->prepare($countSql);
+
+if ($countStmt === false) {
+  logError('Country listing count prepare error: ' . $conn->error);
+} else {
+  if ($filterTypes !== '') {
+    $countStmt->bind_param($filterTypes, ...$filterParams);
+  }
+
+  if (!$countStmt->execute()) {
+    logError('Country listing count execute error: ' . $countStmt->error);
+  } else {
+    $countRow = $countStmt->get_result()->fetch_assoc();
+    $totalLocations = isset($countRow['total']) ? (int) $countRow['total'] : 0;
+  }
+
+  $countStmt->close();
+}
+
+if ($totalLocations > 0) {
+  $totalPages = (int) ceil($totalLocations / $perPage);
+  $currentPage = min($currentPage, $totalPages);
+
+  $regionSql = "SELECT COUNT(DISTINCT COALESCE(NULLIF(country, ''), NULLIF(state, ''), 'Other Locations')) AS total
+    FROM other_country_locations
+    {$filterSql}";
+  $regionStmt = $conn->prepare($regionSql);
+
+  if ($regionStmt === false) {
+    logError('Country listing region count prepare error: ' . $conn->error);
+  } else {
+    if ($filterTypes !== '') {
+      $regionStmt->bind_param($filterTypes, ...$filterParams);
+    }
+
+    if (!$regionStmt->execute()) {
+      logError('Country listing region count execute error: ' . $regionStmt->error);
+    } else {
+      $regionRow = $regionStmt->get_result()->fetch_assoc();
+      $totalRegions = isset($regionRow['total']) ? (int) $regionRow['total'] : 0;
+    }
+
+    $regionStmt->close();
+  }
+
+  $offset = ($currentPage - 1) * $perPage;
+  $listSql = "SELECT location_name, city_name, state, country, slug, meta_title
+    FROM other_country_locations
+    {$filterSql}
+    ORDER BY COALESCE(NULLIF(country, ''), state) ASC, city_name ASC, location_name ASC
+    LIMIT ? OFFSET ?";
+  $listStmt = $conn->prepare($listSql);
+
+  if ($listStmt === false) {
+    logError('Country listing prepare error: ' . $conn->error);
+  } else {
+    $listTypes = $filterTypes . 'ii';
+    $listParams = array_merge($filterParams, [$perPage, $offset]);
+    $listStmt->bind_param($listTypes, ...$listParams);
+
+    if (!$listStmt->execute()) {
+      logError('Country listing execute error: ' . $listStmt->error);
+    } else {
+      $result = $listStmt->get_result();
+      while ($row = $result->fetch_assoc()) {
+        $regionLabel = trim((string) $row['country']) !== '' ? trim((string) $row['country']) : trim((string) $row['state']);
+        if ($regionLabel === '') {
+          $regionLabel = 'Other Locations';
+        }
+
+        if (!isset($locationsByRegion[$regionLabel])) {
+          $locationsByRegion[$regionLabel] = [];
+        }
+
+        $locationsByRegion[$regionLabel][] = $row;
+        $pageLocationCount++;
+      }
+    }
+
+    $listStmt->close();
+  }
+} else {
+  $currentPage = 1;
+}
+
+$showingStart = $pageLocationCount > 0 ? (($currentPage - 1) * $perPage) + 1 : 0;
+$showingEnd = $pageLocationCount > 0 ? ($showingStart + $pageLocationCount - 1) : 0;
+$canonicalUrl = 'https://everythingeasy.in' . eeCountryBuildPageUrl($currentPage, $searchTerm);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -79,18 +168,24 @@ $totalRegions = count($locationsByRegion);
     content="Browse website development service locations outside India. Explore other-country pages by city and open full detail pages with the same EverythingEasy service UI and quote form." />
   <meta name="keywords"
     content="other countries web development, website development locations, global service locations, EverythingEasy locations" />
-  <link rel="canonical" href="https://everythingeasy.in/country" />
+  <link rel="canonical" href="<?php echo eeCountryEscape($canonicalUrl); ?>" />
   <meta property="og:title" content="Other Countries Service Locations - EverythingEasy" />
   <meta property="og:description"
     content="Explore website development locations outside India and open detailed service pages for each location." />
   <meta property="og:image" content="https://everythingeasy.in/images/website_development.jpg" />
-  <meta property="og:url" content="https://everythingeasy.in/country" />
+  <meta property="og:url" content="<?php echo eeCountryEscape($canonicalUrl); ?>" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Other Countries Service Locations - EverythingEasy" />
   <meta name="twitter:description"
     content="Explore website development locations outside India and open detailed service pages for each location." />
   <meta name="twitter:image" content="https://everythingeasy.in/images/website_development.webp" />
+  <?php if ($currentPage > 1) { ?>
+    <link rel="prev" href="<?php echo eeCountryEscape('https://everythingeasy.in' . eeCountryBuildPageUrl($currentPage - 1, $searchTerm)); ?>" />
+  <?php } ?>
+  <?php if ($currentPage < $totalPages) { ?>
+    <link rel="next" href="<?php echo eeCountryEscape('https://everythingeasy.in' . eeCountryBuildPageUrl($currentPage + 1, $searchTerm)); ?>" />
+  <?php } ?>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet" />
@@ -171,7 +266,7 @@ $totalRegions = count($locationsByRegion);
       <div class="row g-4">
         <div class="col-md-4">
           <div class="country-stat-card h-100 p-4">
-            <p class="text-muted text-uppercase small mb-2">Total Locations</p>
+            <p class="text-muted text-uppercase small mb-2"><?php echo $isSearchActive ? 'Matching Locations' : 'Total Locations'; ?></p>
             <h2 class="fw-bold mb-0"><?php echo number_format($totalLocations); ?></h2>
           </div>
         </div>
@@ -195,18 +290,50 @@ $totalRegions = count($locationsByRegion);
     <div class="container">
       <div class="row align-items-center g-3">
         <div class="col-lg-8">
-          <div class="input-group input-group-lg">
-            <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-primary"></i></span>
-            <input type="search" class="form-control border-start-0" id="locationSearchInput"
-              placeholder="Search by city, state, country or page title">
-          </div>
+          <form action="/country" method="get" class="row g-2">
+            <div class="col-lg">
+              <div class="input-group input-group-lg">
+                <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-primary"></i></span>
+                <input type="search" class="form-control border-start-0" id="locationSearchInput" name="q"
+                  value="<?php echo eeCountryEscape($searchTerm); ?>"
+                  placeholder="Search by city, state, country or page title">
+              </div>
+            </div>
+            <div class="col-lg-auto d-grid d-lg-flex gap-2">
+              <button type="submit" class="btn btn-primary btn-lg px-4">Search</button>
+              <?php if ($isSearchActive) { ?>
+                <a href="/country" class="btn btn-outline-secondary btn-lg">Clear</a>
+              <?php } ?>
+            </div>
+          </form>
         </div>
         <div class="col-lg-4 text-lg-end">
           <span class="country-region-chip">
             <i class="fas fa-location-dot"></i>
-            <span id="visibleLocationCount"><?php echo number_format($totalLocations); ?></span> visible locations
+            <?php if ($pageLocationCount > 0) { ?>
+              Showing <?php echo number_format($showingStart); ?>-<?php echo number_format($showingEnd); ?>
+            <?php } else { ?>
+              No locations
+            <?php } ?>
           </span>
+          <p class="text-muted small mb-0 mt-2">
+            Page <?php echo number_format($currentPage); ?> of <?php echo number_format($totalPages); ?>
+          </p>
         </div>
+        <?php if ($isSearchActive) { ?>
+          <div class="col-12">
+            <p class="text-muted small mb-0">
+              Search results for <strong><?php echo eeCountryEscape($searchTerm); ?></strong>.
+            </p>
+          </div>
+        <?php } ?>
+        <?php if ($totalLocations > 0) { ?>
+          <div class="col-12">
+            <p class="text-muted small mb-0">
+              <?php echo number_format($totalLocations); ?> locations found across <?php echo number_format($totalRegions); ?> regions.
+            </p>
+          </div>
+        <?php } ?>
       </div>
     </div>
   </section>
@@ -215,8 +342,14 @@ $totalRegions = count($locationsByRegion);
     <div class="container">
       <?php if (empty($locationsByRegion)) { ?>
         <div class="text-center py-5">
-          <h3 class="fw-bold mb-3">No other-country locations available right now.</h3>
-          <p class="text-muted mb-0">Add locations from the admin panel and they will appear here automatically.</p>
+          <h3 class="fw-bold mb-3"><?php echo $isSearchActive ? 'No matching locations found.' : 'No other-country locations available right now.'; ?></h3>
+          <p class="text-muted mb-0">
+            <?php if ($isSearchActive) { ?>
+              Try a different search term or <a href="/country">clear the current search</a>.
+            <?php } else { ?>
+              Add locations from the admin panel and they will appear here automatically.
+            <?php } ?>
+          </p>
         </div>
       <?php } else { ?>
         <?php foreach ($locationsByRegion as $regionLabel => $locations) { ?>
@@ -224,10 +357,10 @@ $totalRegions = count($locationsByRegion);
             <div class="country-region-header d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
               <div>
                 <h2 class="fw-bold mb-2"><?php echo eeCountryEscape($regionLabel); ?></h2>
-                <p class="text-muted mb-0">Website development locations available in this region.</p>
+                <p class="text-muted mb-0">Website development locations available in this region on the current page.</p>
               </div>
               <span class="country-region-chip">
-                <i class="fas fa-layer-group"></i><?php echo number_format(count($locations)); ?> locations
+                <i class="fas fa-layer-group"></i><?php echo number_format(count($locations)); ?> on this page
               </span>
             </div>
 
@@ -236,20 +369,8 @@ $totalRegions = count($locationsByRegion);
                 $metaTitle = trim((string) $location['meta_title']) !== ''
                   ? $location['meta_title']
                   : 'Website Development Company in ' . $location['location_name'];
-                $searchValue = strtolower(
-                  trim(
-                    implode(' ', [
-                      $location['location_name'],
-                      $location['city_name'],
-                      $location['state'],
-                      $location['country'],
-                      $metaTitle,
-                      $location['slug'],
-                    ])
-                  )
-                );
               ?>
-                <div class="col-xl-4 col-md-6 mb-4 country-location-card" data-search="<?php echo eeCountryEscape($searchValue); ?>">
+                <div class="col-xl-4 col-md-6 mb-4 country-location-card">
                   <div class="service-card h-100 p-4 bg-white rounded shadow-sm">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                       <span class="badge bg-primary-subtle text-primary px-3 py-2"><?php echo eeCountryEscape($location['city_name']); ?></span>
@@ -272,6 +393,63 @@ $totalRegions = count($locationsByRegion);
               <?php } ?>
             </div>
           </div>
+        <?php } ?>
+
+        <?php if ($totalPages > 1) {
+          $paginationStart = max(1, $currentPage - 2);
+          $paginationEnd = min($totalPages, $currentPage + 2);
+
+          if (($paginationEnd - $paginationStart) < 4) {
+            if ($paginationStart === 1) {
+              $paginationEnd = min($totalPages, $paginationStart + 4);
+            } elseif ($paginationEnd === $totalPages) {
+              $paginationStart = max(1, $paginationEnd - 4);
+            }
+          }
+        ?>
+          <nav class="mt-4" aria-label="Other country location pages">
+            <ul class="pagination justify-content-center flex-wrap">
+              <li class="page-item <?php echo $currentPage === 1 ? 'disabled' : ''; ?>">
+                <a class="page-link" href="<?php echo eeCountryEscape(eeCountryBuildPageUrl(max(1, $currentPage - 1), $searchTerm)); ?>" <?php echo $currentPage === 1 ? 'tabindex="-1" aria-disabled="true"' : ''; ?>>
+                  Previous
+                </a>
+              </li>
+
+              <?php if ($paginationStart > 1) { ?>
+                <li class="page-item">
+                  <a class="page-link" href="<?php echo eeCountryEscape(eeCountryBuildPageUrl(1, $searchTerm)); ?>">1</a>
+                </li>
+                <?php if ($paginationStart > 2) { ?>
+                  <li class="page-item disabled"><span class="page-link">...</span></li>
+                <?php } ?>
+              <?php } ?>
+
+              <?php for ($page = $paginationStart; $page <= $paginationEnd; $page++) { ?>
+                <li class="page-item <?php echo $page === $currentPage ? 'active' : ''; ?>">
+                  <a class="page-link" href="<?php echo eeCountryEscape(eeCountryBuildPageUrl($page, $searchTerm)); ?>">
+                    <?php echo number_format($page); ?>
+                  </a>
+                </li>
+              <?php } ?>
+
+              <?php if ($paginationEnd < $totalPages) { ?>
+                <?php if ($paginationEnd < ($totalPages - 1)) { ?>
+                  <li class="page-item disabled"><span class="page-link">...</span></li>
+                <?php } ?>
+                <li class="page-item">
+                  <a class="page-link" href="<?php echo eeCountryEscape(eeCountryBuildPageUrl($totalPages, $searchTerm)); ?>">
+                    <?php echo number_format($totalPages); ?>
+                  </a>
+                </li>
+              <?php } ?>
+
+              <li class="page-item <?php echo $currentPage === $totalPages ? 'disabled' : ''; ?>">
+                <a class="page-link" href="<?php echo eeCountryEscape(eeCountryBuildPageUrl(min($totalPages, $currentPage + 1), $searchTerm)); ?>" <?php echo $currentPage === $totalPages ? 'tabindex="-1" aria-disabled="true"' : ''; ?>>
+                  Next
+                </a>
+              </li>
+            </ul>
+          </nav>
         <?php } ?>
       <?php } ?>
     </div>
@@ -302,37 +480,6 @@ $totalRegions = count($locationsByRegion);
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
   <script src="/js/script.js"></script>
-  <script>
-    document.addEventListener("DOMContentLoaded", function () {
-      const searchInput = document.getElementById("locationSearchInput");
-      const locationCards = Array.from(document.querySelectorAll(".country-location-card"));
-      const regionGroups = Array.from(document.querySelectorAll(".country-region-group"));
-      const visibleCount = document.getElementById("visibleLocationCount");
-
-      function filterLocations() {
-        const query = (searchInput.value || "").trim().toLowerCase();
-        let visibleLocations = 0;
-
-        locationCards.forEach((card) => {
-          const haystack = card.dataset.search || "";
-          const matches = query === "" || haystack.includes(query);
-          card.style.display = matches ? "" : "none";
-          if (matches) {
-            visibleLocations += 1;
-          }
-        });
-
-        regionGroups.forEach((group) => {
-          const hasVisibleCard = Array.from(group.querySelectorAll(".country-location-card")).some((card) => card.style.display !== "none");
-          group.style.display = hasVisibleCard ? "" : "none";
-        });
-
-        visibleCount.textContent = visibleLocations.toLocaleString("en-US");
-      }
-
-      searchInput.addEventListener("input", filterLocations);
-    });
-  </script>
 </body>
 
 </html>

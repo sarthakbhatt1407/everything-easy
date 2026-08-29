@@ -42,11 +42,12 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^blog/([^/]+)/?$ /blog-detail.php?slug=$1 [L,QSA]
 
-# Pretty URL → country/index.php for other-country location detail pages
+# Pretty URL → country/single.php for other-country location detail pages
 RewriteCond %{REQUEST_URI} !^/country/index\.php$ [NC]
+RewriteCond %{REQUEST_URI} !^/country/single(?:\.php)?$ [NC]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^country/([^/]+)/?$ /country/index.php?slug=$1 [L,QSA]
+RewriteRule ^country/([^/]+)/?$ /country/single.php?slug=$1 [L,QSA]
 
 
 
