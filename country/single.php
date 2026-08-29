@@ -30,6 +30,76 @@ if (!function_exists('eeFrontQuoteTable')) {
   }
 }
 
+if (!function_exists('eeFrontFetchLocationLinks')) {
+  function eeFrontFetchLocationLinks($conn, $tableSql, $currentSlug, $state, $country, $limit = 12)
+  {
+    $links = [];
+    $seenSlugs = [$currentSlug => true];
+    $limit = max(1, (int) $limit);
+
+    $queries = [];
+
+    if ($state !== '') {
+      $queries[] = [
+        'sql' => 'SELECT slug, location_name, city_name, state, country, meta_title
+          FROM ' . $tableSql . '
+          WHERE status = 1 AND slug <> ? AND state = ?
+          ORDER BY city_name ASC, location_name ASC
+          LIMIT ?',
+        'types' => 'ssi',
+        'params' => [$currentSlug, $state, $limit],
+      ];
+    }
+
+    if ($country !== '') {
+      $queries[] = [
+        'sql' => 'SELECT slug, location_name, city_name, state, country, meta_title
+          FROM ' . $tableSql . '
+          WHERE status = 1 AND slug <> ? AND country = ?
+          ORDER BY state ASC, city_name ASC, location_name ASC
+          LIMIT ?',
+        'types' => 'ssi',
+        'params' => [$currentSlug, $country, $limit * 2],
+      ];
+    }
+
+    foreach ($queries as $queryConfig) {
+      if (count($links) >= $limit) {
+        break;
+      }
+
+      $stmt = $conn->prepare($queryConfig['sql']);
+      if ($stmt === false) {
+        logError('Related location prepare error: ' . $conn->error);
+        continue;
+      }
+
+      $stmt->bind_param($queryConfig['types'], ...$queryConfig['params']);
+
+      if (!$stmt->execute()) {
+        logError('Related location execute error: ' . $stmt->error);
+        $stmt->close();
+        continue;
+      }
+
+      $result = $stmt->get_result();
+      while (($row = $result->fetch_assoc()) && count($links) < $limit) {
+        $relatedSlug = trim((string) $row['slug']);
+        if ($relatedSlug === '' || isset($seenSlugs[$relatedSlug])) {
+          continue;
+        }
+
+        $seenSlugs[$relatedSlug] = true;
+        $links[] = $row;
+      }
+
+      $stmt->close();
+    }
+
+    return $links;
+  }
+}
+
 $slug = isset($_GET['slug']) ? trim((string) $_GET['slug']) : '';
 if ($slug === '') {
   header('Location: ' . $locationPageConfig['fallback_url']);
@@ -79,6 +149,8 @@ $listingLinkUrl = (string) $locationPageConfig['listing_link_url'];
 $listingLinkLabel = (string) $locationPageConfig['listing_link_label'];
 $schemaCountryCode = $country !== '' ? $country : 'United States';
 $schemaAreaServed = $country !== '' ? $country : 'United States';
+$primaryRegionLabel = $state !== '' ? $state : $schemaAreaServed;
+$nearbyAreaLinks = eeFrontFetchLocationLinks($conn, $tableSql, $slug, $state, $country, 12);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -188,6 +260,29 @@ $schemaAreaServed = $country !== '' ? $country : 'United States';
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="manifest" href="/site.webmanifest">
+  <style>
+    .nearby-area-card {
+      border: 1px solid rgba(13, 110, 253, 0.12);
+      border-radius: 20px;
+      background: #ffffff;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .nearby-area-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.12);
+    }
+
+    .nearby-area-link {
+      color: #111827;
+      text-decoration: none;
+    }
+
+    .nearby-area-link:hover {
+      color: #0d6efd;
+    }
+  </style>
 </head>
 
 
@@ -1263,6 +1358,58 @@ $schemaAreaServed = $country !== '' ? $country : 'United States';
 
     </div>
   </section>
+
+  <?php if (!empty($nearbyAreaLinks)) { ?>
+    <section class="py-5 bg-light">
+      <div class="container">
+        <div class="row mb-5">
+          <div class="col-lg-8">
+            <span class="badge bg-primary-subtle text-primary px-3 py-2 mb-3">Nearby Areas We Serve</span>
+            <h2 class="fw-bold mb-3">
+              Website Development Services Across <?php echo eeFrontEscape($primaryRegionLabel); ?>
+            </h2>
+            <p class="lead text-muted mb-0">
+              We also provide website development services in nearby areas around
+              <?php echo eeFrontEscape($loc['location_name']); ?>. Explore more service pages from
+              <?php echo eeFrontEscape($primaryRegionLabel); ?> for stronger regional coverage and easy internal navigation.
+            </p>
+          </div>
+        </div>
+
+        <div class="row g-4">
+          <?php foreach ($nearbyAreaLinks as $nearbyLocation) {
+            $nearbyTitle = trim((string) $nearbyLocation['meta_title']) !== ''
+              ? trim((string) $nearbyLocation['meta_title'])
+              : 'Website Development Company in ' . $nearbyLocation['location_name'];
+            $nearbyState = trim((string) $nearbyLocation['state']);
+            $nearbyCountry = trim((string) $nearbyLocation['country']);
+          ?>
+            <div class="col-xl-3 col-lg-4 col-md-6">
+              <div class="nearby-area-card h-100 p-4">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                  <span class="badge bg-light text-primary border"><?php echo eeFrontEscape($nearbyLocation['city_name']); ?></span>
+                  <?php if ($nearbyState !== '') { ?>
+                    <span class="small text-muted"><?php echo eeFrontEscape($nearbyState); ?></span>
+                  <?php } ?>
+                </div>
+                <h5 class="fw-bold mb-3">
+                  <a class="nearby-area-link" href="/country/<?php echo rawurlencode($nearbyLocation['slug']); ?>">
+                    <i class="fas fa-location-arrow text-success me-2"></i><?php echo eeFrontEscape($nearbyTitle); ?>
+                  </a>
+                </h5>
+                <p class="text-muted mb-0">
+                  <?php echo eeFrontEscape($nearbyLocation['location_name']); ?>
+                  <?php if ($nearbyCountry !== '') { ?>
+                    <span class="mx-2">|</span><?php echo eeFrontEscape($nearbyCountry); ?>
+                  <?php } ?>
+                </p>
+              </div>
+            </div>
+          <?php } ?>
+        </div>
+      </div>
+    </section>
+  <?php } ?>
 
   <!-- Contact CTA Section -->
   <section class="py-5 bg-light" id="contact">
