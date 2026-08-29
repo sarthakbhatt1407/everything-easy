@@ -543,7 +543,7 @@ function buildCustomerThankYouPlainText($quoteId, $firstName) {
         . "Your quote request has been received successfully.\n\n"
         . "Quote ID: #{$quoteId}\n"
         . "Expected response time: within 24 hours\n\n"
-        . "If you need immediate help, reply to this email or contact us at +91 86308 40577.\n\n"
+        // . "If you need immediate help, reply to this email or contact us at +91 86308 40577.\n\n"
         . "Regards,\n"
         . "EverythingEasy Technology Team\n"
         . "https://everythingeasy.in\n";
