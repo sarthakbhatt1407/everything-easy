@@ -42,6 +42,12 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^blog/([^/]+)/?$ /blog-detail.php?slug=$1 [L,QSA]
 
+# Pretty URL → country/index.php for other-country location detail pages
+RewriteCond %{REQUEST_URI} !^/country/index\.php$ [NC]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^country/([^/]+)/?$ /country/index.php?slug=$1 [L,QSA]
+
 
 
 # --- Remove .php extension from all PHP files ---
@@ -65,4 +71,3 @@ DirectoryIndex index.php index.html
     Header set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept"
   </FilesMatch>
 </IfModule>
-

@@ -69,6 +69,13 @@ echo '<?xml version="1.0" encoding="UTF-8"?>';
 </url>
 
 <url>
+    <loc>https://everythingeasy.in/country</loc>
+    <lastmod><?= date('c') ?></lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+</url>
+
+<url>
     <loc>https://everythingeasy.in/it-services.php</loc>
     <lastmod>2025-12-22T19:02:28+00:00</lastmod>
     <changefreq>weekly</changefreq>
@@ -97,5 +104,27 @@ while ($row = mysqli_fetch_assoc($res)) {
 </url>
 
 <?php } ?>
+
+<?php
+$otherCountrySql = "SELECT slug, updated_at FROM other_country_locations WHERE status = 1";
+$otherCountryRes = mysqli_query($conn, $otherCountrySql);
+
+if ($otherCountryRes) {
+    while ($row = mysqli_fetch_assoc($otherCountryRes)) {
+        $cleanSlug = preg_replace('/-+/', '-', $row['slug']);
+        $url = "https://everythingeasy.in/country/" . $cleanSlug;
+        $lastmod = !empty($row['updated_at']) ? date('c', strtotime($row['updated_at'])) : date('c');
+?>
+<url>
+    <loc><?= htmlspecialchars($url) ?></loc>
+    <lastmod><?= $lastmod ?></lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+</url>
+
+<?php
+    }
+}
+?>
 
 </urlset>

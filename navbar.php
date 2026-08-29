@@ -1,3 +1,28 @@
+<?php
+$currentNavSection = isset($currentNavSection) ? (string) $currentNavSection : '';
+$currentPageName = basename($_SERVER['PHP_SELF'] ?? '');
+
+if (!function_exists('eeIsNavSectionActive')) {
+  function eeIsNavSectionActive($section, $currentNavSection, $currentPageName)
+  {
+    if ($currentNavSection !== '') {
+      return $currentNavSection === $section;
+    }
+
+    $sectionMap = [
+      'home' => ['index.php'],
+      'about' => ['about.php'],
+      'services' => ['services.php', 'it-services.php'],
+      'portfolio' => ['portfolio.php'],
+      'blog' => ['blog.php', 'blog-detail.php'],
+      'contact' => ['contact.php'],
+      'career' => ['career.php'],
+    ];
+
+    return isset($sectionMap[$section]) && in_array($currentPageName, $sectionMap[$section], true);
+  }
+}
+?>
 <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm fixed-top">
   <div class="container">
     <a class="navbar-brand fw-bold text-primary" href="/">
@@ -19,25 +44,25 @@
     <div class="collapse navbar-collapse" id="navbarNav">
       <ul class="navbar-nav ms-auto">
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'index.php' ? 'active' : ''; ?>" href="/">Home</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('home', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/">Home</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'about.php' ? 'active' : ''; ?>" href="/about">About</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('about', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/about">About</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'services.php' || basename($_SERVER['PHP_SELF']) == 'it-services.php' ? 'active' : ''; ?>" href="/services">Services</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('services', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/services">Services</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'portfolio.php' ? 'active' : ''; ?>" href="/portfolio">Portfolio</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('portfolio', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/portfolio">Portfolio</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'blog.php' || basename($_SERVER['PHP_SELF']) == 'blog-detail.php' ? 'active' : ''; ?>" href="/blog">Blog</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('blog', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/blog">Blog</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'contact.php' ? 'active' : ''; ?>" href="/contact">Contact</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('contact', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/contact">Contact</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'career.php' ? 'active' : ''; ?>" href="/career">Career</a>
+          <a class="nav-link <?php echo eeIsNavSectionActive('career', $currentNavSection, $currentPageName) ? 'active' : ''; ?>" href="/career">Career</a>
         </li>
         <li class="nav-item">
           <a class="btn btn-primary ms-2" href="/#quote">Get Quote</a>

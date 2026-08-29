@@ -1,23 +1,85 @@
-<?php include "backend/config.php";
-//get slug from url
-$slug = $_GET['slug'];
-$conn = getDBConnection();
-//fetch location details based on slug
-$sql = "SELECT * FROM locations WHERE slug = '$slug'";
-$result = mysqli_query($conn, $sql);
-if (mysqli_num_rows($result) > 0) {
-  $loc = mysqli_fetch_assoc($result);
-} else {
-  //redirect to services-locations.php if no location found
-  header("Location: /services-locations.php");
+<?php
+$locationPageConfig = array_merge([
+  'table' => 'locations',
+  'fallback_url' => '/services-locations',
+  'detail_base_url' => 'https://everythingeasy.in/it-services',
+  'listing_link_url' => '/services-locations',
+  'listing_link_label' => 'Services location Web',
+  'schema_country_code' => 'IN',
+  'schema_area_served' => 'IN',
+  'default_og_image' => 'https://everythingeasy.in/images/website_development.jpg',
+  'default_twitter_image' => 'https://everythingeasy.in/images/website_development.webp',
+], isset($locationPageConfig) && is_array($locationPageConfig) ? $locationPageConfig : []);
+
+require_once __DIR__ . "/backend/config.php";
+
+if (!function_exists('eeFrontEscape')) {
+  function eeFrontEscape($value)
+  {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+  }
+}
+
+if (!function_exists('eeFrontQuoteTable')) {
+  function eeFrontQuoteTable($tableName)
+  {
+    $tableName = trim((string) $tableName);
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $tableName)) {
+      throw new InvalidArgumentException('Invalid location table name.');
+    }
+
+    return '`' . $tableName . '`';
+  }
+}
+
+$slug = isset($_GET['slug']) ? trim((string) $_GET['slug']) : '';
+if ($slug === '') {
+  header('Location: ' . $locationPageConfig['fallback_url']);
   exit();
 }
 
-echo '';
+$conn = getDBConnection();
+$tableSql = eeFrontQuoteTable($locationPageConfig['table']);
+$stmt = $conn->prepare('SELECT * FROM ' . $tableSql . ' WHERE slug = ? LIMIT 1');
+
+if ($stmt === false) {
+  logError('Location detail prepare error: ' . $conn->error);
+  header('Location: ' . $locationPageConfig['fallback_url']);
+  exit();
+}
+
+$stmt->bind_param('s', $slug);
+$stmt->execute();
+$result = $stmt->get_result();
+
+if ($result && $result->num_rows > 0) {
+  $loc = $result->fetch_assoc();
+  $stmt->close();
+} else {
+  $stmt->close();
+  header('Location: ' . $locationPageConfig['fallback_url']);
+  exit();
+}
+
+$currentNavSection = isset($currentNavSection) && $currentNavSection !== ''
+  ? (string) $currentNavSection
+  : 'services';
+
 $address = $loc['location_name'];
 $city = $loc['city_name'];
 $state = $loc['state'];
-
+$pageTitle = trim((string) (!empty($loc['meta_title']) ? $loc['meta_title'] : (!empty($loc['h1_title']) ? $loc['h1_title'] : 'Website Development Company in ' . $loc['location_name'])));
+$metaDescription = trim((string) (!empty($loc['meta_description']) ? $loc['meta_description'] : 'Professional website development services in ' . $loc['location_name'] . '.'));
+$metaKeywords = trim((string) (!empty($loc['meta_keyword']) ? $loc['meta_keyword'] : 'EverythingEasy, website development company, web design, SEO company, digital marketing, ecommerce website, India web agency'));
+$canonicalUrl = rtrim($locationPageConfig['detail_base_url'], '/') . '/' . rawurlencode($loc['slug']);
+$ogTitle = trim((string) (!empty($loc['og_title']) ? $loc['og_title'] : $pageTitle));
+$ogDescription = trim((string) (!empty($loc['og_description']) ? $loc['og_description'] : $metaDescription));
+$ogImage = trim((string) (!empty($loc['og_image']) ? $loc['og_image'] : $locationPageConfig['default_og_image']));
+$twitterImage = trim((string) (!empty($loc['banner_image']) ? $loc['banner_image'] : (!empty($loc['image']) ? $loc['image'] : $locationPageConfig['default_twitter_image'])));
+$listingLinkUrl = (string) $locationPageConfig['listing_link_url'];
+$listingLinkLabel = (string) $locationPageConfig['listing_link_label'];
+$schemaCountryCode = (string) $locationPageConfig['schema_country_code'];
+$schemaAreaServed = (string) $locationPageConfig['schema_area_served'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -30,30 +92,30 @@ $state = $loc['state'];
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#0066cc" />
 
-  <title><?php echo htmlspecialchars($loc['meta_title']); ?></title>
+  <title><?php echo eeFrontEscape($pageTitle); ?></title>
 
-  <meta name="description" content="<?php echo htmlspecialchars($loc['meta_description']); ?>">
+  <meta name="description" content="<?php echo eeFrontEscape($metaDescription); ?>">
   <meta name="keywords"
-    content="EverythingEasy, website development company, web design, SEO company, digital marketing, ecommerce website, India web agency">
+    content="<?php echo eeFrontEscape($metaKeywords); ?>">
   <meta name="author" content="EverythingEasy">
 
   <meta name="robots" content="index, follow">
   <meta name="googlebot" content="index, follow">
 
   <!-- Canonical -->
-  <link rel="canonical" href="https://everythingeasy.in/it-services/<?php echo $loc['slug']; ?>">
+  <link rel="canonical" href="<?php echo eeFrontEscape($canonicalUrl); ?>">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="https://everythingeasy.in/images/website_development.webp">
 
   <!-- Open Graph / Social -->
-  <meta property="og:title" content="<?php echo htmlspecialchars($loc['meta_title'], ENT_QUOTES, 'UTF-8'); ?>">
+  <meta property="og:title" content="<?php echo eeFrontEscape($ogTitle); ?>">
   <meta property="og:description"
-    content="<?php echo htmlspecialchars($loc['meta_description'], ENT_QUOTES, 'UTF-8'); ?>">
-  <meta property="og:image" content="https://everythingeasy.in/images/website_development.jpg">
+    content="<?php echo eeFrontEscape($ogDescription); ?>">
+  <meta property="og:image" content="<?php echo eeFrontEscape($ogImage); ?>">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:url" content="https://everythingeasy.in/it-services/<?php echo $loc['slug']; ?>">
+  <meta property="og:url" content="<?php echo eeFrontEscape($canonicalUrl); ?>">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="EverythingEasy">
 
@@ -61,9 +123,9 @@ $state = $loc['state'];
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="<?php echo htmlspecialchars($loc['meta_title']); ?>">
-  <meta name="twitter:description" content="<?php echo htmlspecialchars($loc['meta_description']); ?>">
-  <meta name="twitter:image" content="https://everythingeasy.in/images/website_development.webp">
+  <meta name="twitter:title" content="<?php echo eeFrontEscape($ogTitle); ?>">
+  <meta name="twitter:description" content="<?php echo eeFrontEscape($ogDescription); ?>">
+  <meta name="twitter:image" content="<?php echo eeFrontEscape($twitterImage); ?>">
 
   <!-- Mobile Meta -->
   <meta name="format-detection" content="telephone=no">
@@ -80,7 +142,7 @@ $state = $loc['state'];
         "@context": "https://schema.org",
         "@type": "Organization",
         "name": "EverythingEasy",
-        "url": "https://everythingeasy.in/it-services/<?php echo htmlspecialchars($loc['slug']); ?>",
+        "url": "<?php echo eeFrontEscape($canonicalUrl); ?>",
         "logo": "https://everythingeasy.in/image/elogo.png",
         "sameAs": [
           "https://www.facebook.com/profile.php?id=61575148140871",
@@ -92,7 +154,7 @@ $state = $loc['state'];
             "@type": "ContactPoint",
             "telephone": "+91-8630840577",
             "contactType": "customer service",
-            "areaServed": "IN"
+            "areaServed": "<?php echo eeFrontEscape($schemaAreaServed); ?>"
           }
         ]
       }
@@ -103,19 +165,18 @@ $state = $loc['state'];
 {
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
-  "name": "EverythingEasy Technology - <?php echo htmlspecialchars($loc['location_name']); ?>",
+  "name": "EverythingEasy Technology - <?php echo eeFrontEscape($loc['location_name']); ?>",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "<?= $address ?>",
     "addressLocality": "<?= $city ?>",
     "addressRegion": "<?= $state ?>",
-    "addressCountry": "IN"
+    "addressCountry": "<?php echo eeFrontEscape($schemaCountryCode); ?>"
   },
-  "url": "https://everythingeasy.in/it-services/<?php echo htmlspecialchars($loc['slug']); ?>",
+  "url": "<?php echo eeFrontEscape($canonicalUrl); ?>",
   "telephone": "8630840577",
   "sameAs": [],
-  "image": "https://everythingeasy.in/image/website_development.webp
-"
+  "image": "<?php echo eeFrontEscape($twitterImage); ?>"
 }
 </script>
 
@@ -123,18 +184,18 @@ $state = $loc['state'];
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet" />
-  <link href="https://everythingeasy.in/css/style.css" rel="stylesheet" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
-  <link rel="manifest" href="site.webmanifest">
+  <link href="/css/style.css" rel="stylesheet" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="manifest" href="/site.webmanifest">
 </head>
 
 
 <body>
 
 
-  <?php require_once 'navbar.php'; ?>
+  <?php require_once __DIR__ . '/navbar.php'; ?>
   <!-- Navigation Container -->
 
   <!-- Hero Section -->
@@ -147,7 +208,7 @@ $state = $loc['state'];
               PROFESSIONAL WEBSITE DEVELOPMENT
             </h5>
             <h1 class="display-4 fw-bold mb-4 text-white">
-              <?php echo $loc['meta_title']; ?>
+              <?php echo eeFrontEscape($pageTitle); ?>
             </h1>
             <p class="lead mb-4 text-white" style="font-size: 1.35rem;">
               Unleash the power of professional website development and take your business to a higher level with the
@@ -1219,7 +1280,7 @@ $state = $loc['state'];
           </p>
         </div>
         <div class="col-lg-4 text-lg-end">
-          <a href="contact.html" class="btn btn-primary btn-lg">
+          <a href="/contact" class="btn btn-primary btn-lg">
             <i class="fas fa-envelope me-2"></i>Contact Us Now
           </a>
         </div>
@@ -1306,8 +1367,8 @@ $state = $loc['state'];
             <li><a href="#" class="text-muted">SEO Optimization</a></li>
             <li><a href="#" class="text-muted">Custom Software</a></li>
             <li>
-              <a href="/services-locations" class="text-muted"
-                >Services location Web</a
+              <a href="<?php echo eeFrontEscape($listingLinkUrl); ?>" class="text-muted"
+                ><?php echo eeFrontEscape($listingLinkLabel); ?></a
               >
             </li>
             <li>
