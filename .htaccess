@@ -1,7 +1,9 @@
 RewriteEngine On
 
-# --- Sitemap ---
-RewriteRule ^sitemap\.xml$ sitemap.php [L]
+# --- Sitemaps ---
+RewriteRule ^sitemap-static\.xml$ sitemap.php?type=static [L,QSA]
+RewriteRule ^sitemap-(locations|other-country)-([0-9]+)\.xml$ sitemap.php?type=$1&page=$2 [L,QSA]
+RewriteRule ^sitemap\.xml$ sitemap.php [L,QSA]
 
 
 # --- Never rewrite CSS/JS/Images ---
