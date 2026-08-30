@@ -32,6 +32,51 @@ if (!function_exists('eeFrontQuoteTable')) {
   }
 }
 
+if (!function_exists('eeFrontFetchStateLinks')) {
+  function eeFrontFetchStateLinks($conn, $tableSql, $currentSlug, $state, $limit = 12)
+  {
+    $state = trim((string) $state);
+    $currentSlug = trim((string) $currentSlug);
+    $limit = max(1, (int) $limit);
+
+    if ($state === '' || $currentSlug === '') {
+      return [];
+    }
+
+    $stmt = $conn->prepare(
+      'SELECT slug, location_name, city_name, state, meta_title
+       FROM ' . $tableSql . '
+       WHERE status = 1 AND slug <> ? AND state = ?
+       ORDER BY city_name ASC, location_name ASC
+       LIMIT ?'
+    );
+
+    if ($stmt === false) {
+      logError('State links prepare error: ' . $conn->error);
+      return [];
+    }
+
+    $stmt->bind_param('ssi', $currentSlug, $state, $limit);
+
+    if (!$stmt->execute()) {
+      logError('State links execute error: ' . $stmt->error);
+      $stmt->close();
+      return [];
+    }
+
+    $result = $stmt->get_result();
+    $links = [];
+
+    while ($row = $result->fetch_assoc()) {
+      $links[] = $row;
+    }
+
+    $stmt->close();
+
+    return $links;
+  }
+}
+
 $slug = isset($_GET['slug']) ? trim((string) $_GET['slug']) : '';
 if ($slug === '') {
   header('Location: ' . $locationPageConfig['fallback_url']);
@@ -67,7 +112,7 @@ $currentNavSection = isset($currentNavSection) && $currentNavSection !== ''
 
 $address = $loc['location_name'];
 $city = $loc['city_name'];
-$state = $loc['state'];
+$state = trim((string) ($loc['state'] ?? ''));
 $pageTitle = trim((string) (!empty($loc['meta_title']) ? $loc['meta_title'] : (!empty($loc['h1_title']) ? $loc['h1_title'] : 'Website Development Company in ' . $loc['location_name'])));
 $metaDescription = trim((string) (!empty($loc['meta_description']) ? $loc['meta_description'] : 'Professional website development services in ' . $loc['location_name'] . '.'));
 $metaKeywords = trim((string) (!empty($loc['meta_keyword']) ? $loc['meta_keyword'] : 'EverythingEasy, website development company, web design, SEO company, digital marketing, ecommerce website, India web agency'));
@@ -80,6 +125,7 @@ $listingLinkUrl = (string) $locationPageConfig['listing_link_url'];
 $listingLinkLabel = (string) $locationPageConfig['listing_link_label'];
 $schemaCountryCode = (string) $locationPageConfig['schema_country_code'];
 $schemaAreaServed = (string) $locationPageConfig['schema_area_served'];
+$stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -189,6 +235,29 @@ $schemaAreaServed = (string) $locationPageConfig['schema_area_served'];
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="manifest" href="/site.webmanifest">
+  <style>
+    .state-service-card {
+      border: 1px solid rgba(13, 110, 253, 0.12);
+      border-radius: 20px;
+      background: #ffffff;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .state-service-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.12);
+    }
+
+    .state-service-link {
+      color: #111827;
+      text-decoration: none;
+    }
+
+    .state-service-link:hover {
+      color: #0d6efd;
+    }
+  </style>
 </head>
 
 
@@ -1264,6 +1333,50 @@ $schemaAreaServed = (string) $locationPageConfig['schema_area_served'];
 
     </div>
   </section>
+
+  <?php if (!empty($stateServiceLinks)) { ?>
+    <section class="py-5 bg-light">
+      <div class="container">
+        <div class="row mb-5">
+          <div class="col-lg-8">
+            <span class="badge bg-primary-subtle text-primary px-3 py-2 mb-3">State-Wise Service Coverage</span>
+            <h2 class="fw-bold mb-3">
+              We Provide Website Development Services Across <?php echo eeFrontEscape($state); ?>
+            </h2>
+            <p class="lead text-muted mb-0">
+              In <?php echo eeFrontEscape($state); ?>, we also provide website development services in the locations
+              listed below. Explore these internal pages for stronger interlinking and better regional service coverage.
+            </p>
+          </div>
+        </div>
+
+        <div class="row g-4">
+          <?php foreach ($stateServiceLinks as $stateLocation) {
+            $stateLocationTitle = trim((string) $stateLocation['meta_title']) !== ''
+              ? trim((string) $stateLocation['meta_title'])
+              : 'Website Development Company in ' . $stateLocation['location_name'];
+          ?>
+            <div class="col-xl-3 col-lg-4 col-md-6">
+              <div class="state-service-card h-100 p-4">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                  <span class="badge bg-light text-primary border">
+                    <?php echo eeFrontEscape($stateLocation['city_name']); ?>
+                  </span>
+                  <span class="small text-muted"><?php echo eeFrontEscape($state); ?></span>
+                </div>
+                <h5 class="fw-bold mb-3">
+                  <a class="state-service-link" href="/it-services/<?php echo rawurlencode($stateLocation['slug']); ?>">
+                    <i class="fas fa-location-arrow text-success me-2"></i><?php echo eeFrontEscape($stateLocationTitle); ?>
+                  </a>
+                </h5>
+                <p class="text-muted mb-0"><?php echo eeFrontEscape($stateLocation['location_name']); ?></p>
+              </div>
+            </div>
+          <?php } ?>
+        </div>
+      </div>
+    </section>
+  <?php } ?>
 
   <!-- Contact CTA Section -->
   <section class="py-5 bg-light" id="contact">
