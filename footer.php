@@ -1,16 +1,16 @@
+<?php
+require_once __DIR__ . '/includes/site-seo.php';
+
+$eeSiteConfig = eeSiteConfig();
+$eeFooterServiceLinks = eeSiteFooterServiceLinks();
+?>
 <!-- Footer -->
 <footer class="bg-dark text-white py-5">
   <div class="container">
     <div class="row">
       <div class="col-lg-4 mb-4">
         <div class="footer-about">
-<!--        
-              <image
-        src="https://i.ibb.co/hJRZz403/elogo-removebg-preview.png"
-        alt="Everything Easy Logo"
-        style="height: 40px; margin-right: -8px"
-      /> -->
-      EverythingEasy Technology
+          <?php echo eeSiteEscape($eeSiteConfig['business_name']); ?>
 
           <p class="text-muted mb-4">
             Leading IT solutions company providing innovative technology
@@ -18,26 +18,30 @@
           </p>
           <div class="social-links mb-5">
             <a
-              href="https://www.facebook.com/profile.php?id=61575148140871"
+              href="<?php echo eeSiteEscape($eeSiteConfig['social_links']['facebook']); ?>"
               target="_blank"
+              rel="noopener"
               class="facebook"
               ><i class="fab fa-facebook fa-lg"></i
             ></a>
             <a
-              href="https://x.com/Everythingeasy0"
+              href="<?php echo eeSiteEscape($eeSiteConfig['social_links']['x']); ?>"
               target="_blank"
+              rel="noopener"
               class="twitter"
               ><i class="fab fa-twitter fa-lg"></i
             ></a>
             <a
-              href="https://www.linkedin.com/company/everythingeasy/"
+              href="<?php echo eeSiteEscape($eeSiteConfig['social_links']['linkedin']); ?>"
               target="_blank"
+              rel="noopener"
               class="linkedin"
               ><i class="fab fa-linkedin fa-lg"></i
             ></a>
             <a
-              href="https://www.instagram.com/everythingeasy_technology/"
+              href="<?php echo eeSiteEscape($eeSiteConfig['social_links']['instagram']); ?>"
               target="_blank"
+              rel="noopener"
               class="instagram"
               ><i class="fab fa-instagram fa-lg"></i
             ></a>
@@ -50,7 +54,7 @@
       </div>
       <div class="col-lg-2 col-md-6 mb-4">
         <div class="footer-links">
-          <h6 class="fw-bold mb-3">Quick Links</h6>
+          <p class="fw-bold mb-3">Quick Links</p>
           <ul class="list-unstyled">
             <li><a href="/" class="text-muted">Home</a></li>
             <li><a href="/about" class="text-muted">About Us</a></li>
@@ -66,57 +70,44 @@
       </div>
       <div class="col-lg-2 col-md-6 mb-4">
         <div class="footer-links">
-          <h6 class="fw-bold mb-3">Services</h6>
+          <p class="fw-bold mb-3">Services</p>
           <ul class="list-unstyled">
-            <li><a href="#" class="text-muted">Digital Marketing</a></li>
-            <li><a href="#" class="text-muted">E-commerce</a></li>
-            <li><a href="#" class="text-muted">Web Development</a></li>
-            <li><a href="#" class="text-muted">App Development</a></li>
-            <li><a href="#" class="text-muted">SEO Optimization</a></li>
-            <li><a href="#" class="text-muted">Custom Software</a></li>
-            <li>
-              <a href="/services-locations" class="text-muted"
-                >Services location Web</a
-              >
-            </li>
-            <li>
-              <a href="/country" class="text-muted"
-                >Other Countries Web</a
-              >
-            </li>
-            <li>
-              <a href="/it-applications-location" class="text-muted"
-                >Services location App</a
-              >
-            </li>
+            <?php foreach ($eeFooterServiceLinks as $footerLink) { ?>
+              <li>
+                <a href="<?php echo eeSiteEscape($footerLink['url']); ?>" class="text-muted">
+                  <?php echo eeSiteEscape($footerLink['label']); ?>
+                </a>
+              </li>
+            <?php } ?>
           </ul>
         </div>
       </div>
       <div class="col-lg-4 mb-4">
         <div class="footer-contact">
-          <h6 class="fw-bold mb-3">Get In Touch</h6>
+          <p class="fw-bold mb-3">Get In Touch</p>
           <div class="contact-item d-flex mb-2">
             <a
-              href="https://www.google.com/maps/dir//Bhagwandas+chowk,+Bisht+colony,+ghoda+factory+road,+Balawala,+Dehradun,+Uttarakhand+248019/@30.2657584,78.1273607,13.15z/data=!4m8!4m7!1m0!1m5!1m1!1s0x3909256beff80bed:0x5b9bdb3eed18518d!2m2!1d78.1228234!2d30.2612601?entry=ttu&g_ep=EgoyMDI1MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+              href="<?php echo eeSiteEscape($eeSiteConfig['map_url']); ?>"
               target="_blank"
+              rel="noopener"
               class="text-muted text-decoration-none"
             >
-              <i class="fas fa-map-marker-alt me-2 mt-1"></i>EverythingEasy
-              Technology Balawala, Dehradun 248001 Uttarakhand, India</a
+              <i class="fas fa-map-marker-alt me-2 mt-1"></i><?php echo eeSiteEscape($eeSiteConfig['business_name']); ?>
+              <?php echo eeSiteEscape($eeSiteConfig['address_display']); ?></a
             >
           </div>
           <div class="contact-item d-flex mb-2">
             <i class="fas fa-envelope me-2 mt-1"></i>
             <a
-              href="mailto:info@everythingeasy.in"
+              href="mailto:<?php echo eeSiteEscape($eeSiteConfig['email']); ?>"
               class="text-muted text-decoration-none"
-              >info@everythingeasy.in</a
+              ><?php echo eeSiteEscape($eeSiteConfig['email']); ?></a
             >
           </div>
           <div class="contact-item d-flex mb-3">
             <i class="fas fa-phone me-2 mt-1"></i>
-            <a href="tel:+918630840577" class="text-muted text-decoration-none"
-              >+91 86308 40577</a
+            <a href="tel:<?php echo eeSiteEscape($eeSiteConfig['phone_e164']); ?>" class="text-muted text-decoration-none"
+              ><?php echo eeSiteEscape($eeSiteConfig['phone_display']); ?></a
             >
           </div>
         </div>
@@ -126,7 +117,7 @@
     <div class="row align-items-center">
       <div class="col-md-6">
         <p class="text-muted mb-0">
-          &copy; <?php echo date('Y'); ?> EverythingEasy Technology. All
+          &copy; <?php echo date('Y'); ?> <?php echo eeSiteEscape($eeSiteConfig['business_name']); ?>. All
           Rights Reserved.
         </p>
       </div>

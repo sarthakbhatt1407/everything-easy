@@ -1,29 +1,34 @@
+<?php
+require_once __DIR__ . '/includes/site-seo.php';
+
+$servicesCanonicalUrl = eeSiteAbsoluteUrl('/services');
+$servicesMetaDescription = 'Explore website development, app development, custom software, SEO, ecommerce, and digital marketing services from EverythingEasy Technology.';
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 
 <head>
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Service",
-  "serviceType": "Mobile App Development and Web Development Services",
-  "provider": {
-    "@type": "Organization",
-    "name": "EverythingEasy"
-  },
-  "areaServed": "IN",
-  "url": "https://everythingeasy.in/services"
-}
-</script>
-
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#0066cc" />
-  <title>Our Services - Everything Easy</title>
+  <title>Technology Services | EverythingEasy Technology</title>
+  <meta name="description" content="<?php echo eeSiteEscape($servicesMetaDescription); ?>" />
+  <meta name="author" content="<?php echo eeSiteEscape(eeSiteConfig()['business_name']); ?>" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="<?php echo eeSiteEscape($servicesCanonicalUrl); ?>" />
+  <meta property="og:title" content="Technology Services | EverythingEasy Technology" />
+  <meta property="og:description" content="<?php echo eeSiteEscape($servicesMetaDescription); ?>" />
+  <meta property="og:image" content="<?php echo eeSiteEscape(eeSiteAbsoluteUrl('/images/website_development.jpg')); ?>" />
+  <meta property="og:url" content="<?php echo eeSiteEscape($servicesCanonicalUrl); ?>" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="<?php echo eeSiteEscape(eeSiteConfig()['business_name']); ?>" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Technology Services | EverythingEasy Technology" />
+  <meta name="twitter:description" content="<?php echo eeSiteEscape($servicesMetaDescription); ?>" />
+  <meta name="twitter:image" content="<?php echo eeSiteEscape(eeSiteAbsoluteUrl('/images/website_development.webp')); ?>" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet" />
@@ -32,7 +37,27 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
   <link rel="manifest" href="site.webmanifest">
-
+  <style>
+    .anchor-offset {
+      display: block;
+      position: relative;
+      top: -110px;
+      visibility: hidden;
+    }
+  </style>
+  <?php
+  eeRenderJsonLd(eeSiteOrganizationSchema());
+  eeRenderJsonLd(eeSiteServiceSchema(
+    'Website, app, software, SEO and digital marketing services',
+    '/services',
+    $servicesMetaDescription,
+    ['@type' => 'Country', 'name' => 'India']
+  ));
+  eeRenderJsonLd(eeSiteBreadcrumbSchema([
+    ['name' => 'Home', 'url' => '/'],
+    ['name' => 'Services', 'url' => '/services'],
+  ]));
+  ?>
 </head>
 
 <body>
@@ -69,7 +94,7 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-10 mx-auto text-center mb-5">
-          <h5 class="text-primary mb-3">💼 WHAT WE OFFER</h5>
+          <p class="text-primary mb-3 fw-semibold text-uppercase">What We Offer</p>
           <h2 class="fw-bold mb-4 display-5">
             Complete Technology Solutions
           </h2>
@@ -85,26 +110,26 @@
       <div class="row text-center">
         <div class="col-md-3 col-6 mb-4">
           <div class="stat-card bg-white rounded shadow p-3">
-            <h3 class="text-primary fw-bold mb-1">7+</h3>
+            <div class="text-primary fw-bold mb-1 fs-2">7+</div>
             <small class="text-muted">Core Services</small>
           </div>
         </div>
         <div class="col-md-3 col-6 mb-4">
           <div class="stat-card bg-white rounded shadow p-3">
-            <h3 class="text-primary fw-bold mb-1">15+</h3>
+            <div class="text-primary fw-bold mb-1 fs-2">15+</div>
             <small class="text-muted">Technologies</small>
           </div>
         </div>
         <div class="col-md-3 col-6 mb-4">
           <div class="stat-card bg-white rounded shadow p-3">
-            <h3 class="text-primary fw-bold mb-1">24/7</h3>
-            <small class="text-muted">Support</small>
+            <div class="text-primary fw-bold mb-1 fs-2">SEO-Ready</div>
+            <small class="text-muted">Launch Planning</small>
           </div>
         </div>
         <div class="col-md-3 col-6 mb-4">
           <div class="stat-card bg-white rounded shadow p-3">
-            <h3 class="text-primary fw-bold mb-1">100%</h3>
-            <small class="text-muted">Satisfaction</small>
+            <div class="text-primary fw-bold mb-1 fs-2">End-to-End</div>
+            <small class="text-muted">Project Support</small>
           </div>
         </div>
       </div>
@@ -116,13 +141,15 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-12 mb-5 text-center">
-          <h5 class="text-primary mb-3">🚀 CORE SERVICES</h5>
-          <h3 class="fw-bold mb-4">Our Primary Expertise</h3>
+          <p class="text-primary mb-3 fw-semibold text-uppercase">Core Services</p>
+          <h2 class="fw-bold mb-4">Our Primary Expertise</h2>
         </div>
       </div>
       <div class="row justify-content-center">
         <!-- Web Development -->
-        <div class="col-12 col-lg-6 mb-4">
+        <span id="ecommerce" class="anchor-offset" aria-hidden="true"></span>
+        <span id="e-commerce" class="anchor-offset" aria-hidden="true"></span>
+        <div class="col-12 col-lg-6 mb-4" id="web-development">
           <div class="service-detail-card bg-white rounded-3 shadow-lg p-3 p-md-5 h-100 border-0">
             <div class="d-flex flex-column flex-md-row align-items-start">
               <div class="service-icon-large mb-3 mb-md-0 me-md-4 align-self-center align-self-md-start">
@@ -132,7 +159,7 @@
                 </div>
               </div>
               <div class="flex-grow-1 text-center text-md-start">
-                <h4 class="fw-bold mb-3 text-dark">Web Development</h4>
+                <h3 class="fw-bold mb-3 text-dark">Web Development</h3>
                 <p class="text-muted mb-4">
                   Create stunning, responsive websites and web applications
                   that engage users and drive conversions.
@@ -161,7 +188,8 @@
         </div>
 
         <!-- Mobile App Development -->
-        <div class="col-12 col-lg-6 mb-4">
+        <span id="mobile-apps" class="anchor-offset" aria-hidden="true"></span>
+        <div class="col-12 col-lg-6 mb-4" id="mobile-app-development">
           <div class="service-detail-card bg-white rounded shadow p-3 p-md-4 h-100">
             <div class="d-flex flex-column flex-md-row align-items-start">
               <div class="service-icon-large mb-3 mb-md-0 me-md-4 align-self-center align-self-md-start">
@@ -171,7 +199,7 @@
                 </div>
               </div>
               <div class="flex-grow-1 text-center text-md-start">
-                <h4 class="fw-bold mb-3">Mobile App Development</h4>
+                <h3 class="fw-bold mb-3">Mobile App Development</h3>
                 <p class="text-muted mb-3">
                   Build powerful mobile applications for iOS and Android
                   platforms that enhance user experience.
@@ -203,7 +231,7 @@
         </div>
 
         <!-- Custom Software -->
-        <div class="col-12 col-lg-6 mb-4">
+        <div class="col-12 col-lg-6 mb-4" id="custom-software">
           <div class="service-detail-card bg-white rounded shadow p-3 p-md-4 h-100">
             <div class="d-flex flex-column flex-md-row align-items-start">
               <div class="service-icon-large mb-3 mb-md-0 me-md-4 align-self-center align-self-md-start">
@@ -213,7 +241,7 @@
                 </div>
               </div>
               <div class="flex-grow-1 text-center text-md-start">
-                <h4 class="fw-bold mb-3">Custom Software</h4>
+                <h3 class="fw-bold mb-3">Custom Software</h3>
                 <p class="text-muted mb-3">
                   Tailored software solutions designed specifically for your
                   business needs and workflow requirements.
@@ -242,7 +270,7 @@
         </div>
 
         <!-- Digital Marketing -->
-        <div class="col-12 col-lg-6 mb-4">
+        <div class="col-12 col-lg-6 mb-4" id="digital-marketing">
           <div class="service-detail-card bg-white rounded shadow p-3 p-md-4 h-100">
             <div class="d-flex flex-column flex-md-row align-items-start">
               <div class="service-icon-large mb-3 mb-md-0 me-md-4 align-self-center align-self-md-start">
@@ -252,7 +280,7 @@
                 </div>
               </div>
               <div class="flex-grow-1 text-center text-md-start">
-                <h4 class="fw-bold mb-3">Digital Marketing</h4>
+                <h3 class="fw-bold mb-3">Digital Marketing</h3>
                 <p class="text-muted mb-3">
                   Boost your online presence and reach your target audience
                   with data-driven digital marketing strategies.
@@ -290,11 +318,13 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-12 mb-5">
-          <h3 class="fw-bold text-center mb-4">Specialized Services</h3>
+          <h2 class="fw-bold text-center mb-4">Specialized Services</h2>
         </div>
       </div>
       <div class="row justify-content-center">
         <!-- Data Analytics -->
+        <span id="api" class="anchor-offset" aria-hidden="true"></span>
+        <span id="ui-ux" class="anchor-offset" aria-hidden="true"></span>
         <div class="col-12 col-sm-6 col-lg-4 mb-4">
           <div class="service-card bg-white rounded shadow p-3 p-md-4 text-center h-100">
             <div class="service-icon mb-3">
@@ -303,7 +333,7 @@
                 <i class="fas fa-chart-line fa-2x text-primary"></i>
               </div>
             </div>
-            <h5 class="fw-bold mb-3">Website Development</h5>
+            <h3 class="fw-bold mb-3">Website Development</h3>
             <p class="text-muted mb-3 small">
               Create professional, responsive websites that deliver
               exceptional user experiences and drive results.
@@ -327,7 +357,7 @@
         </div>
 
         <!-- SEO Optimization -->
-        <div class="col-12 col-sm-6 col-lg-4 mb-4">
+        <div class="col-12 col-sm-6 col-lg-4 mb-4" id="seo-optimization">
           <div class="service-card bg-white rounded shadow p-3 p-md-4 text-center h-100">
             <div class="service-icon mb-3">
               <div
@@ -335,7 +365,7 @@
                 <i class="fas fa-search fa-2x text-success"></i>
               </div>
             </div>
-            <h5 class="fw-bold mb-3">SEO Optimization</h5>
+            <h3 class="fw-bold mb-3">SEO Optimization</h3>
             <p class="text-muted mb-3 small">
               Boost online visibility and drive organic traffic with proven
               SEO strategies.
@@ -362,6 +392,9 @@
         </div>
 
         <!-- AI & Machine Learning -->
+        <span id="ai" class="anchor-offset" aria-hidden="true"></span>
+        <span id="consulting" class="anchor-offset" aria-hidden="true"></span>
+        <span id="digital-transformation" class="anchor-offset" aria-hidden="true"></span>
         <div class="col-12 col-sm-6 col-lg-4 mb-4">
           <div class="service-card bg-white rounded shadow p-3 p-md-4 text-center h-100">
             <div class="service-icon mb-3">
@@ -370,7 +403,7 @@
                 <i class="fas fa-robot fa-2x text-warning"></i>
               </div>
             </div>
-            <h5 class="fw-bold mb-3">CRM</h5>
+            <h3 class="fw-bold mb-3">CRM</h3>
             <p class="text-muted mb-3 small">
               Manage customer relationships effectively with powerful CRM
               solutions that streamline your sales and service.
@@ -403,7 +436,7 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-8 mx-auto text-center mb-5">
-          <h5 class="text-primary mb-3">OUR PROCESS</h5>
+          <p class="text-primary mb-3 fw-semibold text-uppercase">Our Process</p>
           <h2 class="fw-bold mb-4">How We Deliver Excellence</h2>
         </div>
       </div>
@@ -415,7 +448,7 @@
               style="width: 50px; height: 50px">
               <span class="fw-bold small">01</span>
             </div>
-            <h5 class="fw-bold mb-3">Discovery</h5>
+            <h3 class="fw-bold mb-3">Discovery</h3>
             <p class="text-muted small">
               We analyze your business requirements and technical needs to
               understand your goals.
@@ -429,7 +462,7 @@
               style="width: 50px; height: 50px">
               <span class="fw-bold small">02</span>
             </div>
-            <h5 class="fw-bold mb-3">Strategy</h5>
+            <h3 class="fw-bold mb-3">Strategy</h3>
             <p class="text-muted small">
               We create a detailed strategy and roadmap tailored to your
               specific objectives.
@@ -443,7 +476,7 @@
               style="width: 50px; height: 50px">
               <span class="fw-bold small">03</span>
             </div>
-            <h5 class="fw-bold mb-3">Implementation</h5>
+            <h3 class="fw-bold mb-3">Implementation</h3>
             <p class="text-muted small">
               Our expert team implements the solution using best practices and
               latest technologies.
@@ -457,7 +490,7 @@
               style="width: 50px; height: 50px">
               <span class="fw-bold small">04</span>
             </div>
-            <h5 class="fw-bold mb-3">Support</h5>
+            <h3 class="fw-bold mb-3">Support</h3>
             <p class="text-muted small">
               We provide ongoing support and maintenance to ensure optimal
               performance.
@@ -473,14 +506,14 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-8 mx-auto text-center mb-5">
-          <h5 class="text-primary mb-3">TECHNOLOGIES</h5>
+          <p class="text-primary mb-3 fw-semibold text-uppercase">Technologies</p>
           <h2 class="fw-bold mb-4">Tools & Platforms We Use</h2>
         </div>
       </div>
       <div class="row justify-content-center">
         <div class="col-12 col-sm-6 col-lg-3 mb-4">
           <div class="tech-category text-center p-3">
-            <h6 class="fw-bold text-primary mb-3">Frontend</h6>
+            <h3 class="fw-bold text-primary mb-3 h5">Frontend</h3>
             <ul class="list-unstyled">
               <li class="mb-2 small">
                 <i class="fab fa-react text-info me-2"></i>React
@@ -501,8 +534,10 @@
           </div>
         </div>
         <div class="col-12 col-sm-6 col-lg-3 mb-4">
+          <span id="backend" class="anchor-offset" aria-hidden="true"></span>
+          <span id="database" class="anchor-offset" aria-hidden="true"></span>
           <div class="tech-category text-center p-3">
-            <h6 class="fw-bold text-primary mb-3">Backend</h6>
+            <h3 class="fw-bold text-primary mb-3 h5">Backend</h3>
             <ul class="list-unstyled">
               <li class="mb-2 small">
                 <i class="fab fa-node-js text-success me-2"></i>Node.js
@@ -523,8 +558,11 @@
           </div>
         </div>
         <div class="col-12 col-sm-6 col-lg-3 mb-4">
+          <span id="cloud" class="anchor-offset" aria-hidden="true"></span>
+          <span id="devops" class="anchor-offset" aria-hidden="true"></span>
+          <span id="migration" class="anchor-offset" aria-hidden="true"></span>
           <div class="tech-category text-center p-3">
-            <h6 class="fw-bold text-primary mb-3">Cloud</h6>
+            <h3 class="fw-bold text-primary mb-3 h5">Cloud</h3>
             <ul class="list-unstyled">
               <li class="mb-2 small">
                 <i class="fab fa-aws text-warning me-2"></i>AWS
@@ -542,8 +580,24 @@
           </div>
         </div>
         <div class="col-12 col-sm-6 col-lg-3 mb-4">
+          <span id="ios" class="anchor-offset" aria-hidden="true"></span>
+          <span id="android" class="anchor-offset" aria-hidden="true"></span>
+          <span id="web-apps" class="anchor-offset" aria-hidden="true"></span>
+          <span id="iot" class="anchor-offset" aria-hidden="true"></span>
+          <span id="iot-apps" class="anchor-offset" aria-hidden="true"></span>
+          <span id="real-time" class="anchor-offset" aria-hidden="true"></span>
+          <span id="ar-vr" class="anchor-offset" aria-hidden="true"></span>
+          <span id="game-dev" class="anchor-offset" aria-hidden="true"></span>
+          <span id="ai-apps" class="anchor-offset" aria-hidden="true"></span>
+          <span id="analytics" class="anchor-offset" aria-hidden="true"></span>
+          <span id="app-testing" class="anchor-offset" aria-hidden="true"></span>
+          <span id="app-support" class="anchor-offset" aria-hidden="true"></span>
+          <span id="maintenance" class="anchor-offset" aria-hidden="true"></span>
+          <span id="qa" class="anchor-offset" aria-hidden="true"></span>
+          <span id="blockchain" class="anchor-offset" aria-hidden="true"></span>
+          <span id="cybersecurity" class="anchor-offset" aria-hidden="true"></span>
           <div class="tech-category text-center p-3">
-            <h6 class="fw-bold text-primary mb-3">Mobile</h6>
+            <h3 class="fw-bold text-primary mb-3 h5">Mobile</h3>
             <ul class="list-unstyled">
               <li class="mb-2 small">
                 <i class="fab fa-react text-info me-2"></i>React Native
@@ -569,7 +623,7 @@
     <div class="container">
       <div class="row">
         <div class="col-lg-8 mx-auto text-center mb-5">
-          <h5 class="text-warning mb-3">💎 WHY CHOOSE US</h5>
+          <p class="text-warning mb-3 fw-semibold text-uppercase">Why Choose Us</p>
           <h2 class="fw-bold mb-4">Why Choose Our Services?</h2>
           <p class="mb-0">
             Experience the Everything Easy advantage with our comprehensive
@@ -587,7 +641,7 @@
                 <i class="fas fa-clock fa-2x text-primary"></i>
               </div>
             </div>
-            <h6 class="fw-bold mb-2">Fast Delivery</h6>
+            <h3 class="fw-bold mb-2 h5">Fast Delivery</h3>
             <small class="text-white-50">Quick turnaround times without compromising quality</small>
           </div>
         </div>
@@ -600,7 +654,7 @@
                 <i class="fas fa-dollar-sign fa-2x text-primary"></i>
               </div>
             </div>
-            <h6 class="fw-bold mb-2">Cost Effective</h6>
+            <h3 class="fw-bold mb-2 h5">Cost Effective</h3>
             <small class="text-white-50">Competitive pricing with transparent cost structure</small>
           </div>
         </div>
@@ -613,7 +667,7 @@
                 <i class="fas fa-cogs fa-2x text-primary"></i>
               </div>
             </div>
-            <h6 class="fw-bold mb-2">Scalable Solutions</h6>
+            <h3 class="fw-bold mb-2 h5">Scalable Solutions</h3>
             <small class="text-white-50">Solutions that grow with your business needs</small>
           </div>
         </div>
@@ -626,7 +680,7 @@
                 <i class="fas fa-headset fa-2x text-primary"></i>
               </div>
             </div>
-            <h6 class="fw-bold mb-2">24/7 Support</h6>
+            <h3 class="fw-bold mb-2 h5">24/7 Support</h3>
             <small class="text-white-50">Round-the-clock support and maintenance</small>
           </div>
         </div>
@@ -645,8 +699,8 @@
             solution for your business needs.
           </p>
           <div class="cta-buttons d-flex flex-column flex-sm-row justify-content-center align-items-center gap-3">
-            <a href="index.html#quote" class="btn btn-primary btn-lg">Get Free Quote</a>
-            <a href="index.html#contact" class="btn btn-outline-primary btn-lg">Contact Us</a>
+            <a href="/#quote" class="btn btn-primary btn-lg">Get Free Quote</a>
+            <a href="/contact" class="btn btn-outline-primary btn-lg">Contact Us</a>
           </div>
         </div>
       </div>

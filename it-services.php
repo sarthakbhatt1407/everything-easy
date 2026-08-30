@@ -12,6 +12,8 @@ $locationPageConfig = array_merge([
 ], isset($locationPageConfig) && is_array($locationPageConfig) ? $locationPageConfig : []);
 
 require_once __DIR__ . "/backend/config.php";
+require_once __DIR__ . '/includes/site-seo.php';
+require_once __DIR__ . '/includes/location-canonical.php';
 
 if (!function_exists('eeFrontEscape')) {
   function eeFrontEscape($value)
@@ -33,22 +35,21 @@ if (!function_exists('eeFrontQuoteTable')) {
 }
 
 if (!function_exists('eeFrontFetchStateLinks')) {
-  function eeFrontFetchStateLinks($conn, $tableSql, $currentSlug, $state, $limit = 12)
+  function eeFrontFetchStateLinks($conn, $tableSql, array $currentLocation, $limit = 12)
   {
-    $state = trim((string) $state);
-    $currentSlug = trim((string) $currentSlug);
+    $state = eeLocationNormalizeValue($currentLocation['state'] ?? '');
+    $currentGroupKey = eeLocationGroupKey($currentLocation);
     $limit = max(1, (int) $limit);
 
-    if ($state === '' || $currentSlug === '') {
+    if ($state === '' || $currentGroupKey === '||||') {
       return [];
     }
 
     $stmt = $conn->prepare(
-      'SELECT slug, location_name, city_name, state, meta_title
+      'SELECT id, slug, location_name, city_name, state, meta_title, h1_title, robots, updated_at
        FROM ' . $tableSql . '
-       WHERE status = 1 AND slug <> ? AND state = ?
-       ORDER BY city_name ASC, location_name ASC
-       LIMIT ?'
+       WHERE status = 1 AND LOWER(TRIM(state)) = ?
+       ORDER BY city_name ASC, location_name ASC, id ASC'
     );
 
     if ($stmt === false) {
@@ -56,7 +57,7 @@ if (!function_exists('eeFrontFetchStateLinks')) {
       return [];
     }
 
-    $stmt->bind_param('ssi', $currentSlug, $state, $limit);
+    $stmt->bind_param('s', $state);
 
     if (!$stmt->execute()) {
       logError('State links execute error: ' . $stmt->error);
@@ -65,15 +66,90 @@ if (!function_exists('eeFrontFetchStateLinks')) {
     }
 
     $result = $stmt->get_result();
-    $links = [];
+    $grouped = [];
 
     while ($row = $result->fetch_assoc()) {
-      $links[] = $row;
+      $groupKey = eeLocationGroupKey($row);
+      if ($groupKey === $currentGroupKey) {
+        continue;
+      }
+
+      if (!isset($grouped[$groupKey])) {
+        $grouped[$groupKey] = [];
+      }
+
+      $grouped[$groupKey][] = $row;
     }
 
     $stmt->close();
 
+    $links = [];
+
+    foreach ($grouped as $rows) {
+      $canonicalRow = eeChooseCanonicalLocationRow($rows);
+      if ($canonicalRow === null) {
+        continue;
+      }
+
+      if (eeLocationIntentFromSlug($canonicalRow['slug'] ?? '') !== 'general') {
+        continue;
+      }
+
+      $robots = strtolower(trim((string) ($canonicalRow['robots'] ?? 'index, follow')));
+      if (strpos($robots, 'noindex') !== false) {
+        continue;
+      }
+
+      $links[] = $canonicalRow;
+    }
+
+    usort($links, function ($left, $right) {
+      $cityCompare = strcmp(
+        eeLocationNormalizeValue($left['city_name'] ?? ''),
+        eeLocationNormalizeValue($right['city_name'] ?? '')
+      );
+
+      if ($cityCompare !== 0) {
+        return $cityCompare;
+      }
+
+      return strcmp(
+        eeLocationNormalizeValue($left['location_name'] ?? ''),
+        eeLocationNormalizeValue($right['location_name'] ?? '')
+      );
+    });
+
+    $links = array_slice($links, 0, $limit);
+
     return $links;
+  }
+}
+
+if (!function_exists('eeFrontBuildLocationLabel')) {
+  function eeFrontBuildLocationLabel($locationName, $cityName, $stateName)
+  {
+    $parts = [];
+
+    foreach ([$locationName, $cityName, $stateName] as $part) {
+      $part = trim((string) $part);
+      if ($part === '') {
+        continue;
+      }
+
+      $alreadyAdded = false;
+      foreach ($parts as $existingPart) {
+        if (strcasecmp($existingPart, $part) === 0) {
+          $alreadyAdded = true;
+          break;
+        }
+      }
+
+      if (!$alreadyAdded) {
+        $parts[] = $part;
+      }
+    }
+
+    return implode(', ', $parts);
   }
 }
 
@@ -111,24 +187,53 @@ $currentNavSection = isset($currentNavSection) && $currentNavSection !== ''
   : 'services';
 
 $address = $loc['location_name'];
-$city = $loc['city_name'];
+$city = trim((string) ($loc['city_name'] ?? ''));
 $state = trim((string) ($loc['state'] ?? ''));
-$pageTitle = trim((string) (!empty($loc['meta_title']) ? $loc['meta_title'] : (!empty($loc['h1_title']) ? $loc['h1_title'] : 'Website Development Company in ' . $loc['location_name'])));
-$metaDescription = trim((string) (!empty($loc['meta_description']) ? $loc['meta_description'] : 'Professional website development services in ' . $loc['location_name'] . '.'));
+$serviceAreaLabel = eeFrontBuildLocationLabel($loc['location_name'], $city, $state);
+$currentSlug = trim((string) ($loc['slug'] ?? $slug));
+$normalizedSlug = strtolower($currentSlug);
+$canonicalLocationRow = eeFetchCanonicalLocationRow($conn, $tableSql, $loc);
+$canonicalSlug = strtolower(trim((string) ($canonicalLocationRow['slug'] ?? $currentSlug)));
+$canonicalPath = '/it-services/' . rawurlencode($canonicalSlug);
+
+if ($normalizedSlug !== strtolower($slug)) {
+  header('Location: ' . $canonicalPath, true, 301);
+  exit();
+}
+
+if ($canonicalLocationRow !== null && eeLocationCanRedirectToCanonical($loc, $canonicalLocationRow)) {
+  header('Location: ' . $canonicalPath, true, 301);
+  exit();
+}
+
+$pageTitle = 'Website Development Services in ' . trim((string) $loc['location_name']) . ' | EverythingEasy Technology';
+$metaDescription = 'EverythingEasy Technology provides website development services for businesses in '
+  . $serviceAreaLabel
+  . '. Talk to our team about business websites, ecommerce builds, SEO-ready pages, and ongoing support.';
 $metaKeywords = trim((string) (!empty($loc['meta_keyword']) ? $loc['meta_keyword'] : 'EverythingEasy, website development company, web design, SEO company, digital marketing, ecommerce website, India web agency'));
-$canonicalUrl = rtrim($locationPageConfig['detail_base_url'], '/') . '/' . rawurlencode($loc['slug']);
-$ogTitle = trim((string) (!empty($loc['og_title']) ? $loc['og_title'] : $pageTitle));
-$ogDescription = trim((string) (!empty($loc['og_description']) ? $loc['og_description'] : $metaDescription));
+$canonicalUrl = eeSiteAbsoluteUrl($canonicalPath);
+$ogTitle = $pageTitle;
+$ogDescription = $metaDescription;
 $ogImage = trim((string) (!empty($loc['og_image']) ? $loc['og_image'] : $locationPageConfig['default_og_image']));
 $twitterImage = trim((string) (!empty($loc['banner_image']) ? $loc['banner_image'] : (!empty($loc['image']) ? $loc['image'] : $locationPageConfig['default_twitter_image'])));
 $listingLinkUrl = (string) $locationPageConfig['listing_link_url'];
 $listingLinkLabel = (string) $locationPageConfig['listing_link_label'];
 $schemaCountryCode = (string) $locationPageConfig['schema_country_code'];
 $schemaAreaServed = (string) $locationPageConfig['schema_area_served'];
-$stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12);
+$pageHeading = 'Website Development Services in ' . trim((string) $loc['location_name']);
+$metaRobots = trim((string) (!empty($loc['robots']) ? $loc['robots'] : 'index, follow'));
+
+if (
+  $canonicalLocationRow !== null
+  && eeLocationNormalizeValue($canonicalLocationRow['slug'] ?? '') !== eeLocationNormalizeValue($currentSlug)
+) {
+  $metaRobots = 'noindex, follow';
+}
+
+$stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $loc, 12);
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 
 <head>
   <meta charset="UTF-8" />
@@ -143,10 +248,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
   <meta name="description" content="<?php echo eeFrontEscape($metaDescription); ?>">
   <meta name="keywords"
     content="<?php echo eeFrontEscape($metaKeywords); ?>">
-  <meta name="author" content="EverythingEasy">
+  <meta name="author" content="<?php echo eeFrontEscape(eeSiteConfig()['business_name']); ?>">
 
-  <meta name="robots" content="index, follow">
-  <meta name="googlebot" content="index, follow">
+  <meta name="robots" content="<?php echo eeFrontEscape($metaRobots); ?>">
+  <meta name="googlebot" content="<?php echo eeFrontEscape($metaRobots); ?>">
 
   <!-- Canonical -->
   <link rel="canonical" href="<?php echo eeFrontEscape($canonicalUrl); ?>">
@@ -163,7 +268,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="<?php echo eeFrontEscape($canonicalUrl); ?>">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="EverythingEasy">
+  <meta property="og:site_name" content="<?php echo eeFrontEscape(eeSiteConfig()['business_name']); ?>">
 
 
 
@@ -178,54 +283,6 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
   <meta name="HandheldFriendly" content="true">
   <meta name="MobileOptimized" content="320">
 
-  <!-- Language -->
-  <meta name="language" content="English">
-  <meta http-equiv="content-language" content="en">
-
-  <!-- Schema Markup -->
-  <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "Organization",
-        "name": "EverythingEasy",
-        "url": "<?php echo eeFrontEscape($canonicalUrl); ?>",
-        "logo": "https://everythingeasy.in/image/elogo.png",
-        "sameAs": [
-          "https://www.facebook.com/profile.php?id=61575148140871",
-          "https://www.instagram.com/everythingeasy0/",
-          "https://www.linkedin.com/company/106846342/admin/dashboard/"
-        ],
-        "contactPoint": [
-          {
-            "@type": "ContactPoint",
-            "telephone": "+91-8630840577",
-            "contactType": "customer service",
-            "areaServed": "<?php echo eeFrontEscape($schemaAreaServed); ?>"
-          }
-        ]
-      }
-    </script>
-  <!-- Dynamic LocalBusiness Schema -->
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "LocalBusiness",
-  "name": "EverythingEasy Technology - <?php echo eeFrontEscape($loc['location_name']); ?>",
-  "address": {
-    "@type": "PostalAddress",
-    "streetAddress": "<?= $address ?>",
-    "addressLocality": "<?= $city ?>",
-    "addressRegion": "<?= $state ?>",
-    "addressCountry": "<?php echo eeFrontEscape($schemaCountryCode); ?>"
-  },
-  "url": "<?php echo eeFrontEscape($canonicalUrl); ?>",
-  "telephone": "8630840577",
-  "sameAs": [],
-  "image": "<?php echo eeFrontEscape($twitterImage); ?>"
-}
-</script>
-
   <!-- CSS -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
@@ -235,7 +292,83 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="manifest" href="/site.webmanifest">
+  <?php
+  eeRenderJsonLd(eeSiteOrganizationSchema());
+  eeRenderJsonLd(eeSiteServiceSchema(
+    'Website development services in ' . trim((string) $loc['location_name']),
+    $canonicalPath,
+    $metaDescription,
+    ['@type' => 'Place', 'name' => $serviceAreaLabel]
+  ));
+  eeRenderJsonLd(eeSiteBreadcrumbSchema([
+    ['name' => 'Home', 'url' => '/'],
+    ['name' => 'Services Locations', 'url' => '/services-locations'],
+    ['name' => $pageHeading, 'url' => $canonicalPath],
+  ]));
+  ?>
   <style>
+    .metric-value {
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: #0066cc;
+      line-height: 1.2;
+    }
+
+    .breadcrumb-service a {
+      color: rgba(255, 255, 255, 0.9);
+      text-decoration: none;
+    }
+
+    .breadcrumb-service .breadcrumb-item.active {
+      color: #ffc107;
+    }
+
+    .help-card h3,
+    .choose-card h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      color: #212529;
+    }
+
+    .choose-card h3 {
+      color: #1e3c72;
+    }
+
+    .faq-question {
+      font-weight: 700;
+      color: #212529;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 17px;
+    }
+
+    .faq-item.active .faq-question {
+      color: #1e3c72;
+    }
+
+    .faq-question i {
+      font-size: 16px;
+      transition: transform 0.3s ease;
+      color: #1e3c72;
+      flex-shrink: 0;
+      margin-left: 15px;
+    }
+
+    .faq-item.active .faq-question i {
+      transform: rotate(180deg);
+    }
+
+    .service-card-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: #212529;
+      margin: 0;
+      line-height: 1.4;
+    }
+
     .state-service-card {
       border: 1px solid rgba(13, 110, 253, 0.12);
       border-radius: 20px;
@@ -273,18 +406,24 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
       <div class="row align-items-center">
         <div class="col-lg-6">
           <div class="hero-content">
-            <h5 class="text-warning mb-3">
+            <nav aria-label="breadcrumb" class="mb-3">
+              <ol class="breadcrumb breadcrumb-service mb-0">
+                <li class="breadcrumb-item"><a href="/">Home</a></li>
+                <li class="breadcrumb-item"><a href="/services-locations">Services Locations</a></li>
+                <li class="breadcrumb-item active" aria-current="page"><?php echo eeFrontEscape(trim((string) $loc['location_name'])); ?></li>
+              </ol>
+            </nav>
+            <p class="text-warning mb-3 fw-semibold text-uppercase">
               PROFESSIONAL WEBSITE DEVELOPMENT
-            </h5>
+            </p>
             <h1 class="display-4 fw-bold mb-4 text-white">
-              <?php echo eeFrontEscape($pageTitle); ?>
+              <?php echo eeFrontEscape($pageHeading); ?>
             </h1>
             <p class="lead mb-4 text-white" style="font-size: 1.35rem;">
-              Unleash the power of professional website development and take your business to a higher level with the
-              best web development services in <?php echo $loc['location_name']; ?>. Our service develops successful
-              websites for results with more than 10+ years of experience. Our expert team focuses on boosting your
-              online presence and helping you dominate search results in <?php echo $loc['location_name']; ?>, turning
-              visitors into valuable customers.
+              EverythingEasy Technology helps businesses in <?php echo eeFrontEscape($serviceAreaLabel); ?> plan,
+              build, and maintain websites that are fast, responsive, and easy to manage. We support business websites,
+              landing pages, ecommerce builds, and ongoing improvements with a service-area approach rather than a
+              claim of a staffed office in every locality.
             </p>
           </div>
         </div>
@@ -297,9 +436,9 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                 margin-right: auto;
               " id="hero-contact-form">
             <div class="card-body p-3 p-md-4">
-              <h4 class="fw-bold mb-3 text-center" style="color: #1e3c72; font-size: 1.25rem">
+              <p class="fw-bold mb-3 text-center" style="color: #1e3c72; font-size: 1.25rem">
                 Get a Free Quote
-              </h4>
+              </p>
               <form id="heroQuoteForm" class="hero-quote-form">
                 <div class="mb-2">
                   <input type="text" class="form-control" id="heroName" name="name" placeholder="Your Name*" required
@@ -384,26 +523,26 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
       <div class="row">
         <div class="col-md-3 col-6">
           <div class="metric-box">
-            <h2>60+</h2>
+            <div class="metric-value">60+</div>
             <p>Projects Delivered</p>
           </div>
         </div>
         <div class="col-md-3 col-6">
           <div class="metric-box">
-            <h2>98%</h2>
-            <p>Client Satisfaction</p>
+            <div class="metric-value">Responsive</div>
+            <p>Website Builds</p>
           </div>
         </div>
         <div class="col-md-3 col-6">
           <div class="metric-box">
-            <h2>4+</h2>
-            <p>Years Experience</p>
+            <div class="metric-value">SEO</div>
+            <p>Ready Structure</p>
           </div>
         </div>
         <div class="col-md-3 col-6">
           <div class="metric-box">
-            <h2>10+</h2>
-            <p>Expert Team</p>
+            <div class="metric-value">Support</div>
+            <p>After Launch</p>
           </div>
         </div>
       </div>
@@ -418,12 +557,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           Case Studies - Our Clients' Success Stories in <?php echo $loc['location_name']; ?>
         </h2>
         <p class="lead text-muted">
-          We specialize in delivering exceptional and affordable website
-          development services that drive significant growth for our clients
-          in <?php echo $loc['location_name']; ?>. With extensive experience across various industries
-          including hospitality, e-commerce, education, and local businesses,
-          we have a proven track record of helping <?php echo $loc['location_name']; ?> companies achieve
-          their online goals.
+          We build website solutions for service businesses, ecommerce brands,
+          educators, and operational teams that need clear user journeys and dependable performance.
+          These examples illustrate the kinds of digital outcomes businesses in <?php echo $loc['location_name']; ?>
+          often ask us to support.
         </p>
       </div>
 
@@ -441,7 +578,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                 EC
               </div>
               <div class="ms-3">
-                <h5 class="mb-1">E-Commerce Platform</h5>
+                <h3 class="h5 mb-1">E-Commerce Platform</h3>
                 <p class="text-muted mb-0">Online Retail Solutions</p>
               </div>
             </div>
@@ -487,7 +624,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                 HC
               </div>
               <div class="ms-3">
-                <h5 class="mb-1">Healthcare Management System</h5>
+                <h3 class="h5 mb-1">Healthcare Management System</h3>
                 <p class="text-muted mb-0">Digital Health Solutions</p>
               </div>
             </div>
@@ -533,7 +670,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                 FT
               </div>
               <div class="ms-3">
-                <h5 class="mb-1">FinTech Application</h5>
+                <h3 class="h5 mb-1">FinTech Application</h3>
                 <p class="text-muted mb-0">Financial Technology Platform</p>
               </div>
             </div>
@@ -579,7 +716,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                 ED
               </div>
               <div class="ms-3">
-                <h5 class="mb-1">Education Portal</h5>
+                <h3 class="h5 mb-1">Education Portal</h3>
                 <p class="text-muted mb-0">E-Learning Platform</p>
               </div>
             </div>
@@ -633,7 +770,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-shield-alt"></i>
-            <h6>Security & Compliance</h6>
+            <h3>Security & Compliance</h3>
             <p>
               We prioritize your website security with industry-leading
               practices. Our websites are built with enterprise-grade security
@@ -646,12 +783,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-chart-line"></i>
-            <h6>Proven Track Record in <?php echo $loc['location_name']; ?></h6>
+            <h3>Regional Project Planning</h3>
             <p>
-              With over 10 years of experience and 500+ successful projects,
-              we have established partnerships with leading companies across
-              <?php echo $loc['location_name']; ?>. Our portfolio speaks for our expertise and commitment
-              to excellence in website development.
+              We plan website structure, content flow, and launch steps around
+              the needs of businesses in <?php echo $loc['location_name']; ?> and nearby service areas.
             </p>
           </div>
         </div>
@@ -659,12 +794,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-users"></i>
-            <h6>Dedicated Support Team</h6>
+            <h3>Dedicated Support Team</h3>
             <p>
-              Our expert team in <?php echo $loc['location_name']; ?> provides 24/7 support to ensure your
-              website runs smoothly. We believe in building long-term
-              relationships and being available whenever you need us for
-              updates, maintenance, or emergency support.
+              Our team supports businesses in <?php echo $loc['location_name']; ?> with launch coordination,
+              updates, and ongoing maintenance planning so the website stays usable and easy to manage over time.
             </p>
           </div>
         </div>
@@ -672,7 +805,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-cogs"></i>
-            <h6>Customized Website Solutions</h6>
+            <h3>Customized Website Solutions</h3>
             <p>
               Every <?php echo $loc['location_name']; ?> business is unique, and so are our websites. We
               take time to understand your specific requirements and create
@@ -685,7 +818,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-rocket"></i>
-            <h6>Modern Web Technologies</h6>
+            <h3>Modern Web Technologies</h3>
             <p>
               Stay ahead of the competition with the latest web technologies.
               We use responsive design, fast loading speeds, SEO optimization,
@@ -698,7 +831,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         <div class="col-lg-4 col-md-6">
           <div class="help-card">
             <i class="fas fa-handshake"></i>
-            <h6>Transparent Communication</h6>
+            <h3>Transparent Communication</h3>
             <p>
               We believe in complete transparency. Regular progress reports,
               clear documentation, and open communication channels ensure
@@ -720,33 +853,31 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           <?php echo $loc['location_name']; ?>
         </h2>
         <p class="lead text-muted">
-          Finding the right website development partner in <?php echo $loc['location_name']; ?> can make
-          or break your online success. Here's why <?php echo $loc['location_name']; ?> businesses choose
-          EverythingEasy Technology.
+          Explore how we approach planning, delivery, and support for businesses in
+          <?php echo $loc['location_name']; ?> that need a clear website roadmap.
         </p>
       </div>
 
       <div class="row">
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5>
+            <h3 class="h5">
               <i class="fas fa-trophy me-2"></i> Local Expertise in <?php echo $loc['location_name']; ?>
-            </h5>
+            </h3>
             <p class="mb-0">
-              Our team comprises certified web development professionals with
-              deep understanding of the <?php echo $loc['location_name']; ?> market. We stay updated with
-              the latest web trends to provide you with cutting-edge solutions
-              that give your <?php echo $loc['location_name']; ?> business a competitive advantage.
+              We build service-area pages and business websites with attention
+              to responsive layouts, crawlable structure, and clear contact paths for
+              businesses in <?php echo $loc['location_name']; ?>.
             </p>
           </div>
         </div>
 
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5>
+            <h3 class="h5">
               <i class="fas fa-dollar-sign me-2"></i> Affordable Website
               Development
-            </h5>
+            </h3>
             <p class="mb-0">
               We offer premium website development services at competitive
               prices in <?php echo $loc['location_name']; ?>. Our flexible pricing models and efficient
@@ -758,7 +889,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
 
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5><i class="fas fa-clock me-2"></i> On-Time Delivery</h5>
+            <h3 class="h5"><i class="fas fa-clock me-2"></i> On-Time Delivery</h3>
             <p class="mb-0">
               We understand the importance of deadlines for <?php echo $loc['location_name']; ?>
               businesses. Our agile methodology and experienced project
@@ -770,9 +901,9 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
 
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5>
+            <h3 class="h5">
               <i class="fas fa-sync-alt me-2"></i> Ongoing Website Maintenance
-            </h5>
+            </h3>
             <p class="mb-0">
               Our relationship doesn't end at website launch. We provide
               comprehensive maintenance and support services to ensure your
@@ -784,21 +915,19 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
 
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5><i class="fas fa-star me-2"></i> Client Testimonials</h5>
+            <h3 class="h5"><i class="fas fa-star me-2"></i> Clear Project Communication</h3>
             <p class="mb-0">
-              Don't just take our word for it. Our <?php echo $loc['location_name']; ?> clients' success
-              stories and testimonials reflect our commitment to excellence.
-              We take pride in the long-term partnerships we've built based on
-              trust and results.
+              We share scopes, milestones, and update cycles clearly so your team
+              knows what is being built, when reviews are needed, and how launch support works.
             </p>
           </div>
         </div>
 
         <div class="col-lg-6">
           <div class="choose-card">
-            <h5>
+            <h3 class="h5">
               <i class="fas fa-laptop-code me-2"></i> Modern Web Technologies
-            </h5>
+            </h3>
             <p class="mb-0">
               We work with the latest and most reliable web technologies
               including React, WordPress, PHP, HTML5, CSS3, and more. Our
@@ -816,12 +945,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
     <div class="container">
       <h2>Ready to Launch Your Website in <?php echo $loc['location_name']; ?>?</h2>
       <p>
-        Get affordable and 100% result-oriented website development services
-        with the latest technologies and best practices. Let us help you boost
-        your online presence and stand out in <?php echo $loc['location_name']; ?> with innovative web
-        solutions.
+        Let’s plan a website that supports your business goals in <?php echo $loc['location_name']; ?>,
+        with clear scope, responsive design, and launch support from our team.
       </p>
-      <a href="tel:+1234567890" class="btn btn-warning btn-lg me-3">
+      <a href="tel:+918630840577" class="btn btn-warning btn-lg me-3">
         <i class="fas fa-phone-alt me-2"></i>Call Us Now
       </a>
       <a href="#contact" class="btn btn-outline-light btn-lg">
@@ -848,10 +975,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
       <div class="row">
         <div class="col-lg-8 mx-auto">
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               How much does website development cost in <?php echo $loc['location_name']; ?>?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 The cost of website development in <?php echo $loc['location_name']; ?> varies depending
@@ -865,10 +992,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               How long does it take to build a website in <?php echo $loc['location_name']; ?>?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 Website development timelines depend on complexity and
@@ -882,10 +1009,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               What technologies do you use for website development?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 We work with a wide range of modern web technologies including
@@ -898,16 +1025,16 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               Do you provide ongoing support after website launch?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 Yes! We offer comprehensive post-launch support and
                 maintenance services for all our <?php echo $loc['location_name']; ?> clients. This
                 includes bug fixes, security updates, content updates,
-                performance optimization, and 24/7 technical support. We
+                performance optimization, and scheduled technical support. We
                 believe in building long-term partnerships with <?php echo $loc['location_name']; ?>
                 businesses.
               </p>
@@ -915,10 +1042,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               Will my website be mobile-friendly and SEO optimized?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 Absolutely! All our websites are fully responsive and
@@ -931,10 +1058,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               How do you ensure website security?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 Security is our top priority for all <?php echo $loc['location_name']; ?> clients. We
@@ -947,10 +1074,10 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               Do you work with small businesses in <?php echo $loc['location_name']; ?>?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
                 Yes! We work with businesses of all sizes in <?php echo $loc['location_name']; ?> – from
@@ -963,13 +1090,13 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           </div>
 
           <div class="faq-item" onclick="toggleFaq(this)">
-            <h6>
+            <p class="faq-question">
               What is your website development process?
               <i class="fas fa-chevron-down"></i>
-            </h6>
+            </p>
             <div class="faq-answer">
               <p>
-                We follow a proven process: Consultation & Planning → Design &
+                We follow a clear process: Consultation & Planning → Design &
                 Wireframing → Development → Content Integration → Testing & QA
                 → Launch → Training & Support. You'll have regular updates and
                 opportunities for feedback throughout. We use project
@@ -998,82 +1125,82 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
       <div class="service-grid">
         <a href="/services#web-development" class="service-card-item">
           <i class="fas fa-laptop-code"></i>
-          <h6>Web Development Services</h6>
+          <p class="service-card-title">Web Development Services</p>
         </a>
 
         <a href="/services#mobile-apps" class="service-card-item">
           <i class="fas fa-mobile-alt"></i>
-          <h6>Mobile App Development</h6>
+          <p class="service-card-title">Mobile App Development</p>
         </a>
 
         <a href="/services#cloud" class="service-card-item">
           <i class="fas fa-cloud"></i>
-          <h6>Cloud Solutions</h6>
+          <p class="service-card-title">Cloud Solutions</p>
         </a>
 
         <a href="/services#ecommerce" class="service-card-item">
           <i class="fas fa-shopping-cart"></i>
-          <h6>E-Commerce Development</h6>
+          <p class="service-card-title">E-Commerce Development</p>
         </a>
 
         <a href="/services#ai" class="service-card-item">
           <i class="fas fa-brain"></i>
-          <h6>AI & Machine Learning</h6>
+          <p class="service-card-title">AI & Machine Learning</p>
         </a>
 
         <a href="/services#devops" class="service-card-item">
           <i class="fas fa-server"></i>
-          <h6>DevOps Services</h6>
+          <p class="service-card-title">DevOps Services</p>
         </a>
 
         <a href="/services#cybersecurity" class="service-card-item">
           <i class="fas fa-shield-alt"></i>
-          <h6>Cybersecurity Solutions</h6>
+          <p class="service-card-title">Cybersecurity Solutions</p>
         </a>
 
         <a href="/services#ui-ux" class="service-card-item">
           <i class="fas fa-paint-brush"></i>
-          <h6>UI/UX Design</h6>
+          <p class="service-card-title">UI/UX Design</p>
         </a>
 
         <a href="/services#database" class="service-card-item">
           <i class="fas fa-database"></i>
-          <h6>Database Management</h6>
+          <p class="service-card-title">Database Management</p>
         </a>
 
         <a href="/services#api" class="service-card-item">
           <i class="fas fa-plug"></i>
-          <h6>API Development</h6>
+          <p class="service-card-title">API Development</p>
         </a>
 
         <a href="/services#blockchain" class="service-card-item">
           <i class="fas fa-link"></i>
-          <h6>Blockchain Solutions</h6>
+          <p class="service-card-title">Blockchain Solutions</p>
         </a>
 
         <a href="/services#iot" class="service-card-item">
           <i class="fas fa-microchip"></i>
-          <h6>IoT Development</h6>
+          <p class="service-card-title">IoT Development</p>
         </a>
 
         <a href="/services#consulting" class="service-card-item">
           <i class="fas fa-comments"></i>
-          <h6>IT Consulting</h6>
+          <p class="service-card-title">IT Consulting</p>
         </a>
 
         <a href="/services#qa" class="service-card-item">
           <i class="fas fa-check-double"></i>
-          <h6>QA & Testing Services</h6>
+          <p class="service-card-title">QA & Testing Services</p>
         </a>
 
         <a href="/services#maintenance" class="service-card-item">
           <i class="fas fa-tools"></i>
-          <h6>Maintenance & Support</h6>
+          <p class="service-card-title">Maintenance & Support</p>
         </a>
 
         <a href="/services#digital-transformation" class="service-card-item">
           <i class="fas fa-chart-line"></i>
-          <h6>Digital Transformation</h6>
+          <p class="service-card-title">Digital Transformation</p>
         </a>
       </div>
     </div>
@@ -1125,100 +1252,86 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
 
       <div class="mb-5">
         <h3 class="fw-bold mb-4">
-          Finding the Best Website Development Service Provider in <?php echo $loc['location_name']; ?>
+          Choosing a Website Development Partner in <?php echo $loc['location_name']; ?>
         </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          While looking towards <?php echo $loc['location_name']; ?> for any <strong>website development service
-            provider </strong>, finding a specialist who is able to appreciate your business objectives is very
-          important. EverythingEasy Technology acts as the perfect partner for making any online presence better.
+          When comparing website development providers for <?php echo $loc['location_name']; ?>,
+          it helps to look for clear delivery scope, practical technical choices, and a process that matches
+          your business goals instead of generic promises.
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
-          Be it a<strong> Website Development Service near me</strong> or custom solutions, we have everything one may
-          need: from UI/UX design and responsive development to e-commerce solutions. Thanks to our local know-how in
-          <?php echo $loc['location_name']; ?>, we make sure the targeting of your business covers
-          <?php echo $loc['location_name']; ?> and its outskirts.
+          Our work can include responsive website builds, ecommerce features, CMS setup, and conversion-focused
+          page planning for businesses targeting customers in <?php echo $loc['location_name']; ?> and nearby areas.
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
-          We are here to ensure tested approaches, with quantifiable results, to see that your business attains set
-          goals in the sphere of higher conversions and growth.
+          That service-area approach helps align internal links, content sections, and enquiry paths with
+          the local searches your customers already use.
         </p>
       </div>
 
       <div class="mb-5">
         <h3 class="fw-bold mb-4">
-          Hire the Best Web Developer in <?php echo $loc['location_name']; ?> for Your Business Growth
+          Website Delivery Priorities for Businesses in <?php echo $loc['location_name']; ?>
         </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          In today's scenario, having an online presence isn't just more imperative but a necessity. Be it just starting
-          as a small business or running an established one, the <strong>best web developer in
-            <?php echo $loc['location_name']; ?></strong> best web developer in <?php echo $loc['location_name']; ?>
-          will make all the difference between success and failure for your brand. Everything Easy has built excellence
-          in this area by providing result-oriented <strong>website development services near me</strong> according to
-          specific needs of the business.
+          A useful business website needs more than a homepage and contact form. Teams serving
+          <?php echo $loc['location_name']; ?> usually need fast-loading layouts, mobile-friendly pages,
+          service copy that answers local intent, and a structure that is easy to update after launch.
 
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
-          A local web development expert will know how the <?php echo $loc['location_name']; ?> market is, how people
-          search for services, and what the audience prefers for that particular area. At EverythingEasy Technology, the
-          focus is also on establishing local businesses and ensuring your website performs at the top for searches
-          related to services offered in <?php echo $loc['location_name']; ?>. It ranges from site speed and mobile
-          responsiveness to SEO-friendly structure-just anything so that your business gets viewed by customers around
-          you.
+          We focus on those fundamentals by planning site speed, mobile responsiveness, CMS flexibility,
+          and search-friendly page structure around the needs of businesses that want to reach customers
+          in and around <?php echo $loc['location_name']; ?>.
         </p>
       </div>
 
       <div class="mb-5">
         <h3 class="fw-bold mb-4">
-          Your trusted web development expert in <?php echo $loc['location_name']; ?>
+          Website Development Support for <?php echo $loc['location_name']; ?> Service Areas
         </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          With years of experience, EverythingEasy Technology has emerged as a <strong>website development company in
-            <?php echo $loc['location_name']; ?></strong> . Our primary focus is to enhance organic traffic and user
-          engagement while creating conversion-driven designs which are structured for analysis and growth.
+          We support website development projects targeting <?php echo $loc['location_name']; ?> with planning,
+          design, implementation, and refinement work that is built around enquiries, usability, and maintainability.
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
-          If you are searching for where I can find <strong>website development service in
-            <?php echo $loc['location_name']; ?></strong>, we provide clear functional solutions. This means a
-          result-oriented approach with responsive design, modern frameworks, content management systems, and technical
-          optimization. We are committed to helping your <?php echo $loc['location_name']; ?> business achieve higher
-          return on investment than what it is getting currently.
+          Typical delivery areas include responsive design, modern CMS builds, ecommerce setup,
+          structured service pages, and technical improvements that help visitors understand what you offer
+          and move toward contact or quote actions.
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
-          Let EverythingEasy Technology help you enhance your business' website and win in the digital space. Call us
-          now for success!
+          The goal is a website that supports real sales conversations and can keep improving after launch
+          without depending on a full rebuild every time the business grows.
         </p>
       </div>
 
       <div class="mb-5">
         <h3 class="fw-bold mb-4">
-          Why EverythingEasy Technology is the Best Website Development Agency in <?php echo $loc['location_name']; ?>
+          Why Businesses in <?php echo $loc['location_name']; ?> Work With EverythingEasy Technology
         </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          It's now very pertinent to choose an appropriate <strong>website development agency in
-            <?php echo $loc['location_name']; ?></strong> for enhancing one's online existence. Among the agencies,
-          EverythingEasy Technology proves to be one of the most trusted and efficient ones. Also, personalized and
-          result-oriented strategies bring in business growth and better visibility on the web.
+          Choosing a website development partner for <?php echo $loc['location_name']; ?> means balancing
+          usability, maintainability, and search visibility. We focus on practical build decisions,
+          clear project communication, and launch support that businesses can actually use.
         </p>
 
-        <h5 class="fw-bold mt-4 mb-3" style="color: #1e3c72">
-          Benefits of a Local Website Development Agency in <?php echo $loc['location_name']; ?>
-        </h5>
+        <h3 class="fw-bold mt-4 mb-3 h5" style="color: #1e3c72">
+          Benefits of a Service-Area Focus in <?php echo $loc['location_name']; ?>
+        </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          As the <strong>best website development company in <?php echo $loc['location_name']; ?></strong> , we
-          understand the requirements that businesses have while working within the city. We have customized web
-          development services, starting from helping small businesses make a proper online presence to larger
-          enterprises improving their digital infrastructure. Our web developer near me works on making the best use of
-          design, functionality, and optimization so that your website's performance is enhanced.
+          A service-area approach helps us structure calls to action, internal links, and page content around the
+          places your customers already search for. That keeps the website useful for local discovery without claiming
+          a staffed office in every targeted area.
 
         </p>
       </div>
@@ -1235,17 +1348,15 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
           better targeting and higher conversion rates from the local customers.
         </p>
 
-        <h5 class="fw-bold mt-4 mb-3" style="color: #1e3c72">
+        <h3 class="fw-bold mt-4 mb-3 h5" style="color: #1e3c72">
           Recognizing the Need for Professional Website Development in <?php echo $loc['location_name']; ?>
-        </h5>
+        </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          <strong> Professional website development in <?php echo $loc['location_name']; ?> </strong>refers to creating
+          <strong>Professional website development in <?php echo $loc['location_name']; ?></strong> refers to creating
           a site for representing your business effectively in the local market. Location-based optimization helps in
-          making it easier for companies operating in <?php echo $loc['location_name']; ?> to appear in searches like
-          'best services in <?php echo $loc['location_name']; ?>' or '<?php echo $loc['location_name']; ?> businesses'.
-          With a well-developed website, one is sure to have more footfall at their physical locations and better
-          quality leads.
+          making it easier for companies operating in <?php echo $loc['location_name']; ?> to appear in relevant local
+          service searches and guide visitors toward enquiry or contact actions.
         </p>
 
         <p style="line-height: 1.9; color: #6c757d">
@@ -1285,49 +1396,9 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
         </h3>
 
         <p style="line-height: 1.9; color: #6c757d">
-          While choosing the <strong> best website development company in <?php echo $loc['location_name']; ?>
-          </strong>, one needs to look out for a company having experience in contemporary web technologies and with
-          deep insights into your business. It will help small business entrepreneurs and large enterprises alike to
-          increase their presence, drive traffic, and generate leads.
-        </p>
-      </div>
-
-      <div class="mb-5">
-        <h3 class="fw-bold mb-4">
-          Finding Website Development Services Near Me
-        </h3>
-
-
-
-        <p style="line-height: 1.9; color: #6c757d">
-          Professional web development ensures that the results will be noticeable and effective, impacting your
-          business's success. A good website can ensure the growth of your <?php echo $loc['location_name']; ?> business
-          in competitive markets by focusing on improving online visibility and providing seamless user experiences. How
-          to Choose the Right Web Development Consultant for Your Business in <?php echo $loc['location_name']; ?> In
-          this digital age, when everything has reached a tipping point, the need to approach the best web development
-          consultant in <?php echo $loc['location_name']; ?> becomes apparent for any firm in
-          <?php echo $loc['location_name']; ?> desiring increased visibility. A web development consultant will
-          guarantee to give your website the much-required skills and techniques to edge it ahead of your competitors,
-          increase its visitor numbers, and achieve more sales due to increased conversions. Even small businesses
-          operating out of <?php echo $loc['location_name']; ?> or around it have plenty of reasons to hire the services
-          of a web development consultant for professional services in their organization. They will study the market
-          along with your audience and competitors to ensure your website not only looks great but performs
-          exceptionally well. Best Website Development Services in <?php echo $loc['location_name']; ?>: What to Look
-          For When it concerns the best website development services near me, one should ensure that the selected
-          consultant or agency is knowledgeable about modern web technologies and chalks out strategies to achieve
-          long-term results. Factors that need to be considered include: Portfolio and experience are the things that
-          any reliable web development consultant should have in store while delivering websites to other companies.
-          Customized Solutions: No two businesses are similar. Better services provide strategies designed to meet your
-          specific business niche. Transparency: The contractor shall practice open communication and shall apprise the
-          updates regarding the project progress. Modern Technology Stack: Ensure they use current frameworks,
-          responsive design, and follow best practices. Post-launch support: The reason behind long-term success is
-          ongoing maintenance and support. Conclusion Working with EverythingEasy Technology, a professional website
-          development company in <?php echo $loc['location_name']; ?>, can facilitate positive results for your
-          business. Be it custom web development, e-commerce solutions, or website redesign services in
-          <?php echo $loc['location_name']; ?>; partnering with qualified professionals will help strategize aptly to
-          improve your online presence, attract quality traffic, and expand your business. A web development consultant
-          for your <?php echo $loc['location_name']; ?> business aspires to success by building a plan based on market
-          characteristics, optimizing for local searches, and practicing clear communication.
+          If you are comparing website development options near <?php echo $loc['location_name']; ?>,
+          focus on whether the team can explain scope clearly, show relevant delivery experience,
+          and support launch, maintenance, and future updates without overpromising.
         </p>
       </div>
 
@@ -1364,11 +1435,11 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
                   </span>
                   <span class="small text-muted"><?php echo eeFrontEscape($state); ?></span>
                 </div>
-                <h5 class="fw-bold mb-3">
+                <h3 class="fw-bold mb-3 h5">
                   <a class="state-service-link" href="/it-services/<?php echo rawurlencode($stateLocation['slug']); ?>">
                     <i class="fas fa-location-arrow text-success me-2"></i><?php echo eeFrontEscape($stateLocationTitle); ?>
                   </a>
-                </h5>
+                </h3>
                 <p class="text-muted mb-0"><?php echo eeFrontEscape($stateLocation['location_name']); ?></p>
               </div>
             </div>
@@ -1402,157 +1473,7 @@ $stateServiceLinks = eeFrontFetchStateLinks($conn, $tableSql, $slug, $state, 12)
   </section>
 
   <!-- Footer Container -->
- <!-- Footer -->
-<!-- Footer -->
-<footer class="bg-dark text-white py-5">
-  <div class="container">
-    <div class="row">
-      <div class="col-lg-4 mb-4">
-        <div class="footer-about">
-<!--        
-              <image
-        src="https://i.ibb.co/hJRZz403/elogo-removebg-preview.png"
-        alt="Everything Easy Logo"
-        style="height: 40px; margin-right: -8px"
-      /> -->
-      EverythingEasy Technology
-
-          <p class="text-muted mb-4">
-            Leading IT solutions company providing innovative technology
-            services to help businesses grow digitally.
-          </p>
-          <div class="social-links mb-5">
-            <a
-              href="https://www.facebook.com/profile.php?id=61575148140871"
-              target="_blank"
-              class="facebook"
-              ><i class="fab fa-facebook fa-lg"></i
-            ></a>
-            <a
-              href="https://x.com/Everythingeasy0"
-              target="_blank"
-              class="twitter"
-              ><i class="fab fa-twitter fa-lg"></i
-            ></a>
-            <a
-              href="https://www.linkedin.com/company/everythingeasy/"
-              target="_blank"
-              class="linkedin"
-              ><i class="fab fa-linkedin fa-lg"></i
-            ></a>
-            <a
-              href="https://www.instagram.com/everythingeasy_technology/"
-              target="_blank"
-              class="instagram"
-              ><i class="fab fa-instagram fa-lg"></i
-            ></a>
-          </div>
-          <!-- Trustpilot Widget -->
-          <div class="trustpilot-widget mt-3" data-locale="en-US" data-template-id="56278e9abfbbba0bdcd568bc" data-businessunit-id="693706f7f444175f88990f6c" data-style-height="52px" data-style-width="100%" data-token="448d2ef3-edd9-486d-8d48-04a5d3ac55b6">
-            <a href="https://www.trustpilot.com/review/everythingeasy.in" target="_blank" rel="noopener">Trustpilot</a>
-          </div>
-        </div>
-      </div>
-      <div class="col-lg-2 col-md-6 mb-4">
-        <div class="footer-links">
-          <h6 class="fw-bold mb-3">Quick Links</h6>
-          <ul class="list-unstyled">
-            <li><a href="/" class="text-muted">Home</a></li>
-            <li><a href="/about" class="text-muted">About Us</a></li>
-            <li>
-              <a href="/services" class="text-muted">Our Services</a>
-            </li>
-            <li><a href="/portfolio" class="text-muted">Portfolio</a></li>
-            <li><a href="/blog" class="text-muted">Blog</a></li>
-            <li><a href="/contact" class="text-muted">Contact Us</a></li>
-            <li><a href="/career" class="text-muted">Careers</a></li>
-          </ul>
-        </div>
-      </div>
-      <div class="col-lg-2 col-md-6 mb-4">
-        <div class="footer-links">
-          <h6 class="fw-bold mb-3">Services</h6>
-          <ul class="list-unstyled">
-            <li><a href="#" class="text-muted">Digital Marketing</a></li>
-            <li><a href="#" class="text-muted">E-commerce</a></li>
-            <li><a href="#" class="text-muted">Web Development</a></li>
-            <li><a href="#" class="text-muted">App Development</a></li>
-            <li><a href="#" class="text-muted">SEO Optimization</a></li>
-            <li><a href="#" class="text-muted">Custom Software</a></li>
-            <li>
-              <a href="<?php echo eeFrontEscape($listingLinkUrl); ?>" class="text-muted"
-                ><?php echo eeFrontEscape($listingLinkLabel); ?></a
-              >
-            </li>
-            <li>
-              <a href="/it-applications-location" class="text-muted"
-                >Services location App</a
-              >
-            </li>
-          </ul>
-        </div>
-      </div>
-      <div class="col-lg-4 mb-4">
-        <div class="footer-contact">
-          <h6 class="fw-bold mb-3">Get In Touch</h6>
-          <div class="contact-item d-flex mb-2">
-            <a
-              href="https://www.google.com/maps/dir//Bhagwandas+chowk,+Bisht+colony,+ghoda+factory+road,+Balawala,+Dehradun,+Uttarakhand+248019/@30.2657584,78.1273607,13.15z/data=!4m8!4m7!1m0!1m5!1m1!1s0x3909256beff80bed:0x5b9bdb3eed18518d!2m2!1d78.1228234!2d30.2612601?entry=ttu&g_ep=EgoyMDI1MTIwMi4wIKXMDSoASAFQAw%3D%3D"
-              target="_blank"
-              class="text-muted text-decoration-none"
-            >
-              <i class="fas fa-map-marker-alt me-2 mt-1"></i>EverythingEasy
-              Technology Balawala, Dehradun 248001 Uttarakhand, India</a
-            >
-          </div>
-          <div class="contact-item d-flex mb-2">
-            <i class="fas fa-envelope me-2 mt-1"></i>
-            <a
-              href="mailto:info@everythingeasy.in"
-              class="text-muted text-decoration-none"
-              >info@everythingeasy.in</a
-            >
-          </div>
-          <div class="contact-item d-flex mb-3">
-            <i class="fas fa-phone me-2 mt-1"></i>
-            <a href="tel:+918630840577" class="text-muted text-decoration-none"
-              >+91 86308 40577</a
-            >
-          </div>
-        </div>
-      </div>
-    </div>
-    <hr class="my-4" />
-    <div class="row align-items-center">
-      <div class="col-md-6">
-        <p class="text-muted mb-0">
-          &copy; <?php echo date('Y'); ?> EverythingEasy Technology. All
-          Rights Reserved.
-        </p>
-      </div>
-      <div class="col-md-6 text-md-end">
-        <p class="text-muted mb-0">
-          Designed with <i class="fas fa-heart text-danger"></i> by Everything
-          Easy Team
-        </p>
-      </div>
-    </div>
-    <!-- TrustBox widget - Review Collector -->
-<!-- TrustBox script -->
- <!-- TrustBox widget - Review Collector -->
-
-<!-- End TrustBox widget -->
-<script type="text/javascript" src="//widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js" async></script>
-<!-- End TrustBox script -->
-</div>
-<!-- End TrustBox widget -->
-  </div>
-</footer>
-<!--Start of Tawk.to Script--> 
-<script type="text/javascript"> var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date(); (function(){ var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0]; s1.async=true; s1.src='https://embed.tawk.to/69d20bf25b6b4c1c37f3d691/1jle7tbuh'; s1.charset='UTF-8'; s1.setAttribute('crossorigin','*'); s0.parentNode.insertBefore(s1,s0); })(); </script> <!--End of Tawk.to Script-->
-<!-- TrustBox script -->
-
-<!-- End TrustBox script -->
+  <?php require_once __DIR__ . '/footer.php'; ?>
 
 
 

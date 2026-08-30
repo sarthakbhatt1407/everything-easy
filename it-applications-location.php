@@ -1,5 +1,12 @@
+<?php
+require_once __DIR__ . '/includes/site-seo.php';
+require_once __DIR__ . '/includes/location-canonical.php';
+
+$appLocationsCanonicalUrl = eeSiteAbsoluteUrl('/it-applications-location');
+$appLocationsMetaDescription = 'Browse application development service locations across India served by EverythingEasy Technology.';
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 
 <head>
   <meta charset="UTF-8" />
@@ -8,11 +15,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#0066cc" />
-  <title>IT Services Across India - Everything Easy</title>
-  <meta name="description"
-    content="Professional IT services including web development, app development, digital marketing, SEO, and e-commerce solutions across all major cities in India - Delhi, Mumbai, Bangalore, Dehradun, Rishikesh, and more." />
-  <meta name="keywords"
-    content="IT services India, web development Delhi, app development Mumbai, SEO services Bangalore, digital marketing Dehradun, e-commerce Rishikesh" />
+  <title>Application Development Service Locations in India | EverythingEasy Technology</title>
+  <meta name="description" content="<?php echo eeSiteEscape($appLocationsMetaDescription); ?>" />
+  <meta name="author" content="<?php echo eeSiteEscape(eeSiteConfig()['business_name']); ?>" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="<?php echo eeSiteEscape($appLocationsCanonicalUrl); ?>" />
+  <meta property="og:title" content="Application Development Service Locations in India | EverythingEasy Technology" />
+  <meta property="og:description" content="<?php echo eeSiteEscape($appLocationsMetaDescription); ?>" />
+  <meta property="og:image" content="<?php echo eeSiteEscape(eeSiteAbsoluteUrl('/images/app_development.jpg')); ?>" />
+  <meta property="og:url" content="<?php echo eeSiteEscape($appLocationsCanonicalUrl); ?>" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="<?php echo eeSiteEscape(eeSiteConfig()['business_name']); ?>" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Application Development Service Locations in India | EverythingEasy Technology" />
+  <meta name="twitter:description" content="<?php echo eeSiteEscape($appLocationsMetaDescription); ?>" />
+  <meta name="twitter:image" content="<?php echo eeSiteEscape(eeSiteAbsoluteUrl('/images/app_development.webp')); ?>" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet" />
@@ -21,6 +38,19 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
   <link rel="manifest" href="site.webmanifest">
+  <?php
+  eeRenderJsonLd(eeSiteOrganizationSchema());
+  eeRenderJsonLd(eeSiteWebPageSchema(
+    'Application Development Service Locations in India',
+    '/it-applications-location',
+    $appLocationsMetaDescription,
+    'CollectionPage'
+  ));
+  eeRenderJsonLd(eeSiteBreadcrumbSchema([
+    ['name' => 'Home', 'url' => '/'],
+    ['name' => 'Application Service Locations', 'url' => '/it-applications-location'],
+  ]));
+  ?>
 </head>
 
 <body>
@@ -32,9 +62,9 @@
     <div class="container">
       <div class="row">
         <div class="col-12 text-center">
-          <h1 class="display-4 fw-bold mb-3">Our Services Locations</h1>
+          <h1 class="display-4 fw-bold mb-3">Application Development Service Locations</h1>
           <p class="lead mb-4">
-            Professional IT solutions across all major cities in India
+            Explore app and software delivery pages for Indian cities and service areas.
           </p>
           <nav aria-label="breadcrumb">
             <ol class="breadcrumb justify-content-center bg-transparent">
@@ -69,20 +99,50 @@
       require_once 'backend/config.php';
       $conn = getDBConnection();
 
-      // Fetch all locations
-      $locations = mysqli_query($conn, "SELECT location_name, city_name , slug ,meta_title FROM locations_application ORDER BY id ASC");
+      $locations = array_values(array_filter(
+        eeFetchCanonicalLocationRows($conn, 'locations_application'),
+        function ($row) {
+          $robots = trim((string) ($row['robots'] ?? ''));
+          return $robots === '' || stripos($robots, 'noindex') === false;
+        }
+      ));
+
+      usort($locations, function ($left, $right) {
+        $leftState = strtolower(trim((string) ($left['state'] ?? '')));
+        $rightState = strtolower(trim((string) ($right['state'] ?? '')));
+        if ($leftState !== $rightState) {
+          return $leftState <=> $rightState;
+        }
+
+        $leftCity = strtolower(trim((string) ($left['city_name'] ?? '')));
+        $rightCity = strtolower(trim((string) ($right['city_name'] ?? '')));
+        if ($leftCity !== $rightCity) {
+          return $leftCity <=> $rightCity;
+        }
+
+        return strtolower(trim((string) ($left['location_name'] ?? '')))
+          <=> strtolower(trim((string) ($right['location_name'] ?? '')));
+      });
       ?>
 
       <div class="row">
-        <?php while ($loc = mysqli_fetch_assoc($locations)) { ?>
+        <?php foreach ($locations as $loc) {
+          $locationTitle = trim((string) ($loc['meta_title'] ?? ''));
+          if ($locationTitle === '') {
+            $locationTitle = 'Application Development Services in ' . trim((string) $loc['location_name']);
+          }
+        ?>
           <div class="col-lg-4 col-md-6 mb-4">
             <div class="service-card h-100 p-4 bg-white rounded shadow-sm">
-              <h5 class="fw-bold mb-3">
-                <a style="color: black; text-decoration: none;" href="/it-applications/<?php echo $loc['slug']; ?>">
+              <h2 class="fw-bold mb-3 h5">
+                <a style="color: black; text-decoration: none;" href="/it-applications/<?php echo rawurlencode($loc['slug']); ?>">
                   <i class="fas fa-check-circle text-success me-2"></i>
-                  <?php echo $loc['meta_title']; ?>
+                  <?php echo eeSiteEscape($locationTitle); ?>
                 </a>
-              </h5>
+              </h2>
+              <p class="text-muted mb-0">
+                <?php echo eeSiteEscape(trim((string) $loc['city_name']) . ', ' . trim((string) $loc['state'])); ?>
+              </p>
             </div>
           </div>
         <?php } ?>
@@ -106,7 +166,7 @@
             <a href="tel:+918630840577" class="btn btn-warning btn-lg">
               <i class="fas fa-phone me-2"></i>Call Now: +91 86308 40577
             </a>
-            <a href="contact.html" class="btn btn-outline-light btn-lg">
+            <a href="/contact" class="btn btn-outline-light btn-lg">
               <i class="fas fa-envelope me-2"></i>Get Free Quote
             </a>
           </div>

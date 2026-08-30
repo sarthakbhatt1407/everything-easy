@@ -25,10 +25,10 @@ if (!function_exists('eeIsNavSectionActive')) {
 ?>
 <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm fixed-top">
   <div class="container">
-    <a class="navbar-brand fw-bold text-primary" href="/">
+    <a class="navbar-brand fw-bold text-primary" href="/" aria-label="EverythingEasy Technology home">
       <img
         src="/images/logo.webp"
-        alt="Everything Easy Logo"
+        alt="EverythingEasy Technology logo"
         class="navbar-logo"
       />
       EverythingEasy

@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/backend/config.php';
+require_once __DIR__ . '/includes/site-seo.php';
+require_once __DIR__ . '/includes/location-canonical.php';
 
 const EE_SITEMAP_ROOT = 'https://everythingeasy.in';
 const EE_SITEMAP_MAX_URLS = 50000;
@@ -7,73 +9,28 @@ const EE_SITEMAP_MAX_URLS = 50000;
 header('Content-Type: application/xml; charset=utf-8');
 
 $staticPages = [
-    [
-        'loc' => EE_SITEMAP_ROOT . '/',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'daily',
-        'priority' => '1.0',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/about',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/services',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/portfolio',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/blog',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'weekly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/contact',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/career',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/services-locations',
-        'lastmod' => '2025-12-22T19:02:28+00:00',
-        'changefreq' => 'monthly',
-        'priority' => '0.8',
-    ],
-    [
-        'loc' => EE_SITEMAP_ROOT . '/country',
-        'lastmod' => date('c'),
-        'changefreq' => 'weekly',
-        'priority' => '0.8',
-    ],
+    eeBuildStaticSitemapPage('/', '/index.php', 'daily', '1.0'),
+    eeBuildStaticSitemapPage('/about', '/about.php', 'monthly', '0.8'),
+    eeBuildStaticSitemapPage('/services', '/services.php', 'monthly', '0.8'),
+    eeBuildStaticSitemapPage('/portfolio', '/portfolio.php', 'monthly', '0.8'),
+    eeBuildStaticSitemapPage('/blog', '/blog.php', 'weekly', '0.8'),
+    eeBuildStaticSitemapPage('/contact', '/contact.php', 'monthly', '0.8'),
+    eeBuildStaticSitemapPage('/career', '/career.php', 'monthly', '0.8'),
+    eeBuildStaticSitemapPage('/services-locations', '/services-locations.php', 'weekly', '0.7'),
+    eeBuildStaticSitemapPage('/it-applications-location', '/it-applications-location.php', 'weekly', '0.7'),
+    eeBuildStaticSitemapPage('/country', '/country/index.php', 'weekly', '0.8'),
 ];
 
 $dynamicSitemaps = [
     'locations' => [
         'table' => 'locations',
-        'where' => '',
+        'canonical_only' => true,
         'base_url' => EE_SITEMAP_ROOT . '/it-services/',
         'changefreq' => 'weekly',
         'priority' => '0.6',
     ],
     'other-country' => [
         'table' => 'other_country_locations',
-        'where' => 'WHERE status = 1',
         'base_url' => EE_SITEMAP_ROOT . '/country/',
         'changefreq' => 'weekly',
         'priority' => '0.6',
@@ -154,7 +111,8 @@ function eeOutputStaticSitemap(array $staticPages)
 
 function eeOutputDynamicSitemap($conn, array $config, $page)
 {
-    $totalUrls = eeFetchSitemapCount($conn, $config);
+    $rows = eeFetchSitemapRows($conn, $config);
+    $totalUrls = count($rows);
     if ($totalUrls === 0) {
         eeOutputEmptySitemap();
         return;
@@ -167,39 +125,15 @@ function eeOutputDynamicSitemap($conn, array $config, $page)
         return;
     }
 
-    $tableSql = eeQuoteSitemapTable($config['table']);
-    $whereSql = trim((string) $config['where']);
-    $sql = 'SELECT slug, updated_at FROM ' . $tableSql
-        . ($whereSql !== '' ? ' ' . $whereSql : '')
-        . ' ORDER BY id ASC LIMIT ? OFFSET ?';
-
-    $stmt = $conn->prepare($sql);
-    if ($stmt === false) {
-        logError('Sitemap prepare error: ' . $conn->error);
-        http_response_code(500);
-        eeOutputEmptySitemap();
-        return;
-    }
-
     $limit = EE_SITEMAP_MAX_URLS;
     $offset = ($page - 1) * EE_SITEMAP_MAX_URLS;
-    $stmt->bind_param('ii', $limit, $offset);
-
-    if (!$stmt->execute()) {
-        logError('Sitemap execute error: ' . $stmt->error);
-        $stmt->close();
-        http_response_code(500);
-        eeOutputEmptySitemap();
-        return;
-    }
-
-    $result = $stmt->get_result();
+    $pageRows = array_slice($rows, $offset, $limit);
 
     eeXmlDeclaration();
     echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
 
-    while ($row = $result->fetch_assoc()) {
-        $slug = preg_replace('/-+/', '-', trim((string) $row['slug']));
+    foreach ($pageRows as $row) {
+        $slug = strtolower(preg_replace('/-+/', '-', trim((string) $row['slug'])));
         if ($slug === '') {
             continue;
         }
@@ -213,23 +147,11 @@ function eeOutputDynamicSitemap($conn, array $config, $page)
     }
 
     echo '</urlset>';
-    $stmt->close();
 }
 
 function eeFetchSitemapCount($conn, array $config)
 {
-    $tableSql = eeQuoteSitemapTable($config['table']);
-    $whereSql = trim((string) $config['where']);
-    $sql = 'SELECT COUNT(*) AS total FROM ' . $tableSql . ($whereSql !== '' ? ' ' . $whereSql : '');
-    $result = $conn->query($sql);
-
-    if ($result === false) {
-        logError('Sitemap count query error: ' . $conn->error);
-        return 0;
-    }
-
-    $row = $result->fetch_assoc();
-    return isset($row['total']) ? (int) $row['total'] : 0;
+    return count(eeFetchSitemapRows($conn, $config));
 }
 
 function eeOutputEmptySitemap()
@@ -266,6 +188,75 @@ function eeFormatLastmod($value)
 
     $timestamp = strtotime((string) $value);
     return $timestamp !== false ? date('c', $timestamp) : date('c');
+}
+
+function eeBuildStaticSitemapPage($path, $filePath, $changefreq, $priority)
+{
+    $absoluteFilePath = __DIR__ . $filePath;
+    $lastmod = file_exists($absoluteFilePath) ? date('c', filemtime($absoluteFilePath)) : date('c');
+
+    return [
+        'loc' => eeSiteAbsoluteUrl($path),
+        'lastmod' => $lastmod,
+        'changefreq' => $changefreq,
+        'priority' => $priority,
+    ];
+}
+
+function eeFetchSitemapRows($conn, array $config)
+{
+    $tableName = trim((string) $config['table']);
+    $canonicalOnly = !empty($config['canonical_only']);
+
+    if ($canonicalOnly && $tableName === 'locations') {
+        $rows = eeFetchCanonicalLocationRows($conn, $tableName);
+        usort($rows, function ($left, $right) {
+            return strcmp(
+                eeLocationNormalizeValue($left['slug'] ?? ''),
+                eeLocationNormalizeValue($right['slug'] ?? '')
+            );
+        });
+
+        return array_values(array_filter($rows, function ($row) {
+            $robots = strtolower(trim((string) ($row['robots'] ?? 'index, follow')));
+            return strpos($robots, 'noindex') === false;
+        }));
+    }
+
+    $tableSql = eeQuoteSitemapTable($tableName);
+    $stmt = $conn->prepare(
+        'SELECT slug, updated_at, robots
+         FROM ' . $tableSql . '
+         WHERE status = 1
+         ORDER BY id ASC'
+    );
+
+    if ($stmt === false) {
+        logError('Sitemap prepare error: ' . $conn->error);
+        return [];
+    }
+
+    if (!$stmt->execute()) {
+        logError('Sitemap execute error: ' . $stmt->error);
+        $stmt->close();
+        return [];
+    }
+
+    $result = $stmt->get_result();
+    $rows = [];
+
+    while ($row = $result->fetch_assoc()) {
+        $robots = strtolower(trim((string) ($row['robots'] ?? 'index, follow')));
+        if (strpos($robots, 'noindex') !== false) {
+            continue;
+        }
+
+        $rows[] = $row;
+    }
+
+    $stmt->close();
+
+    return $rows;
 }
 
 function eeLatestLastmod(array $staticPages, $fallback)
