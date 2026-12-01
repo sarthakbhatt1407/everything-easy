@@ -1,3 +1,4 @@
+<meta name="p:domain_verify" content="4fdf87ae9998f70219e42d948c36f257"/>
 <?php
 $currentNavSection = isset($currentNavSection) ? (string) $currentNavSection : '';
 $currentPageName = basename($_SERVER['PHP_SELF'] ?? '');
