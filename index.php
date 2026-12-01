@@ -75,6 +75,7 @@
   <meta name="google-adsense-account" content="ca-pub-6503835695821013">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6503835695821013"
      crossorigin="anonymous"></script>
+     <meta name="p:domain_verify" content="4fdf87ae9998f70219e42d948c36f257"/>
 
   <!-- Schema Markup - Organization -->
   <script type="application/ld+json">
