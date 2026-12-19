@@ -23,6 +23,12 @@
     EverythingEasy Technology – Website Development, SEO, Web Designing
     Company in India
   </title>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W9BTNFBD"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
 
   <meta name="description"
     content="EverythingEasy Technology is a professional website development & SEO company in India. We build modern websites, eCommerce stores, apps, and offer premium digital marketing services." />
@@ -340,7 +346,8 @@
                     <option value="app-development">
                       Mobile App Development
                     </option>
-                    <option value="cloud-solutions">Cloud Solutions</option>
+                    
+                    
                     <option value="ecommerce-development">E-Commerce Development</option>
                     <option value="ui-ux-design">UI/UX Design</option>
                     <option value="digital-marketing">Digital Marketing</option>
@@ -1327,10 +1334,9 @@
                     <option value="">Select Service</option>
                     <option value="web-development">Web Development</option>
                     <option value="app-development">App Development</option>
-                    <option value="cyber-security">Cyber Security</option>
-                    <option value="data-analytics">Data Analytics</option>
+                    
                     <option value="seo">SEO Optimization</option>
-                    <option value="cloud-solutions">Cloud Solutions</option>
+                 
                   </select>
                 </div>
               </div>
